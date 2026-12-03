@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RobotsFailed } from '../scrape/robots';
 import type { PageRequest, PageResult, ScrapeClient } from '../scrape/session';
 import { queuesBySite } from './cli';
 import { hasRatesWithoutJs, readHome } from './page';
@@ -46,6 +47,17 @@ describe('survey page reading', () => {
     const read = readHome(HOME, 'https://www.firstbank.com/');
     expect(read.ratesUrl).toBe('https://www.firstbank.com/rates');
     expect(read.disclosurePdfUrl).toBe('https://www.firstbank.com/docs/truth-in-savings.pdf');
+  });
+
+  it('skips mortgage and business rates links for a deposit one', () => {
+    const html = `<body><a href="/mortgage/current-mortgage-rates">Mortgage Rates</a>
+<a href="/commercial/deposit-rates">Commercial Deposit Rates</a>
+<a href="/personal/savings">Savings</a></body>`;
+    expect(readHome(html, 'https://www.firstbank.com/').ratesUrl).toBe(
+      'https://www.firstbank.com/personal/savings',
+    );
+    const onlyMortgage = '<body><a href="/mortgage/rates">Mortgage Rates</a></body>';
+    expect(readHome(onlyMortgage, 'https://www.firstbank.com/').ratesUrl).toBeNull();
   });
 
   it('fingerprints the generator and third-party script hosts only', () => {
@@ -112,8 +124,37 @@ describe('surveyOne', () => {
     };
     expect(await surveyOne(failing, target, now)).toMatchObject({
       status: 'error',
-      errorCode: 'http_500',
+      errorCode: 'home:http_500',
     });
+  });
+
+  it.each([
+    [
+      'a robots.txt timeout',
+      new RobotsFailed(new DOMException('t', 'TimeoutError')),
+      'robots:timeout',
+    ],
+    [
+      'a reset socket',
+      new TypeError('fetch failed', {
+        cause: Object.assign(new Error('x'), { code: 'ECONNRESET' }),
+      }),
+      'home:ECONNRESET',
+    ],
+  ])('names %s by stage and code', async (_, error, code) => {
+    const failing: ScrapeClient = { ...client({}), get: () => Promise.reject(error) };
+    expect(await surveyOne(failing, target, now)).toMatchObject({ errorCode: code });
+  });
+
+  it('names the rates stage when the rates page fails', async () => {
+    const failing: ScrapeClient = {
+      ...client({}),
+      get: (request) =>
+        request.url === target.website
+          ? Promise.resolve(ok(target.website, HOME))
+          : Promise.reject(new Error('scrape http 500')),
+    };
+    expect(await surveyOne(failing, target, now)).toMatchObject({ errorCode: 'rates:http_500' });
   });
 });
 

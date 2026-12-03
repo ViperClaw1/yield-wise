@@ -305,8 +305,19 @@ export function blockReason(
   sample: string,
 ): ManualReason | null {
   if (CAPTCHA.test(headerText) || CAPTCHA.test(sample)) return 'captcha';
-  if (status === 401 || status === 403 || status === 429) return 'blocked';
+  // 202 with an empty or script-only body is a bot challenge, not a page (Akamai, AWS WAF).
+  if (status === 202 || status === 401 || status === 403 || status === 429) return 'blocked';
   return null;
+}
+
+/** `blockReason` over a raw response: every header and the first 8 KB of the body. */
+export function responseBlock(
+  status: number,
+  headers: Headers,
+  body: Uint8Array,
+): ManualReason | null {
+  const text = [...headers.entries()].map(([name, value]) => `${name}: ${value}`).join('\n');
+  return blockReason(status, text, new TextDecoder().decode(body.subarray(0, 8192)));
 }
 
 export function formatLoad(domain: string, requests: number, bytes: number): string {
@@ -320,6 +331,9 @@ export function formatManual(sourceId: string, reason: ManualReason): string {
 export function formatExcluded(sourceId: string, late: boolean): string {
   return late ? `source ${sourceId} excluded late` : `source ${sourceId} excluded`;
 }
+
+// `*/*` last: some servers answer 406 to an Accept they cannot match exactly.
+export const PAGE_ACCEPT = 'text/html,application/json;q=0.9,*/*;q=0.8';
 
 const BLOCKED_REQUEST_HEADER = new Set(['authorization', 'cookie', 'proxy-authorization']);
 

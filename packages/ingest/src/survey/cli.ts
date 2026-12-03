@@ -74,8 +74,12 @@ async function main(argv: readonly string[]): Promise<void> {
       out(line);
     return;
   }
-  if (argv[0] !== 'run') throw new Error('usage: survey run [--limit N] | survey report');
-  const targets = await withClient(url, (sql) => surveyTargets(sql, limitOf(argv)));
+  if (argv[0] !== 'run') {
+    throw new Error('usage: survey run [--limit N] [--retry-errors] | survey report');
+  }
+  const targets = await withClient(url, (sql) =>
+    surveyTargets(sql, limitOf(argv), argv.includes('--retry-errors')),
+  );
   out(`survey targets=${String(targets.length)}`);
   // No onManual: a block seen by the survey is recorded here, it does not change `sources`.
   const client = createScrapeSession(process.env['FA_SCRAPE_MAILBOX'], {

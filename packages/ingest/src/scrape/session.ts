@@ -1,14 +1,15 @@
-import robotsParser from 'robots-parser';
 import { isHeadersOverflow } from '../network';
 import { createPacer } from './pacing';
+import { ROBOTS_ACCEPT, ROBOTS_HOPS, RobotsFailed, robotsRules } from './robots';
 import {
   assertPublicPage,
-  blockReason,
   formatExcluded,
   formatLoad,
   formatManual,
   isOvernight,
   optOutLate,
+  PAGE_ACCEPT,
+  responseBlock,
   scrapeRequestHeaders,
   scrapeUserAgent,
   shortQuote,
@@ -132,7 +133,7 @@ async function readPage(session: Session, target: PageRequest): Promise<PageResu
   }
   if (!isOvernight(session.deps.now(), target.timeZone)) return { kind: 'outside_window' };
   try {
-    const accept = target.document === 'pdf' ? 'application/pdf' : 'text/html, application/json';
+    const accept = target.document === 'pdf' ? 'application/pdf' : PAGE_ACCEPT;
     if (target.validators !== undefined && !session.validators.has(page.href)) {
       session.validators.set(page.href, target.validators);
     }
@@ -211,7 +212,9 @@ class HeadersOverflow extends Error {
 function robotsFor(session: Session, sourceId: string, page: PublicPage): Promise<RobotsState> {
   const cached = session.robots.get(page.originHost);
   if (cached !== undefined) return cached;
-  const loading = loadRobots(session, sourceId, page);
+  const loading = loadRobots(session, sourceId, page).catch((error: unknown) => {
+    throw error instanceof HeadersOverflow ? error : new RobotsFailed(error);
+  });
   session.robots.set(page.originHost, loading);
   loading.catch(() => session.robots.delete(page.originHost));
   return loading;
@@ -223,29 +226,38 @@ async function loadRobots(
   page: PublicPage,
 ): Promise<RobotsState> {
   const robotsUrl = `https://${page.originHost}/robots.txt`;
-  const fetched = await send(session, {
-    domain: page.domain,
-    url: robotsUrl,
-    extra: {},
-    accept: 'text/plain',
-    headers: {},
+  const rules = (text: string): RobotsState => ({
+    kind: 'rules',
+    allows: robotsRules(robotsUrl, text, session.userAgent),
   });
-  const reason = blockReason(fetched.status, headerText(fetched.headers), sampleOf(fetched.body));
-  if (reason !== null) {
-    return { kind: 'manual', result: await stop(session, sourceId, reason) };
+  let at = assertPublicPage(robotsUrl);
+  for (let hops = 0; hops <= ROBOTS_HOPS; hops += 1) {
+    const fetched = await send(session, {
+      domain: at.domain,
+      url: at.href,
+      extra: {},
+      accept: ROBOTS_ACCEPT,
+      headers: {},
+    });
+    const reason = responseBlock(fetched.status, fetched.headers, fetched.body);
+    if (reason !== null) {
+      return { kind: 'manual', result: await stop(session, sourceId, reason) };
+    }
+    if (fetched.status === 200 || fetched.status === 400) {
+      return rules(new TextDecoder().decode(fetched.body));
+    }
+    // RFC 9309 §2.3.1.3: any other 4xx means no rules (401, 403, 429 already stopped above).
+    if (fetched.status >= 400 && fetched.status < 500) return rules('');
+    if (!REDIRECT.has(fetched.status)) throw new Error(`scrape http ${String(fetched.status)}`);
+    const location = fetched.headers.get('location');
+    if (location === null || location === '') return rules('');
+    try {
+      at = assertPublicPage(new URL(location, at.href).href);
+    } catch {
+      return { kind: 'manual', result: await stop(session, sourceId, 'blocked') };
+    }
   }
-  if (
-    fetched.status !== 200 &&
-    fetched.status !== 400 &&
-    fetched.status !== 404 &&
-    fetched.status !== 410
-  ) {
-    throw new Error(`scrape http ${String(fetched.status)}`);
-  }
-  const text =
-    fetched.status === 200 || fetched.status === 400 ? new TextDecoder().decode(fetched.body) : '';
-  const parsed = robotsParser(robotsUrl, text);
-  return { kind: 'rules', allows: (url) => parsed.isAllowed(url, session.userAgent) !== false };
+  return rules(''); // RFC 9309 §2.3.1.2: past five redirects robots.txt counts as unavailable
 }
 
 function conditional(session: Session, url: string): Record<string, string> {
@@ -274,7 +286,7 @@ async function interpret(
   url: string,
   fetched: Fetched,
 ): Promise<PageResult> {
-  const reason = blockReason(fetched.status, headerText(fetched.headers), sampleOf(fetched.body));
+  const reason = responseBlock(fetched.status, fetched.headers, fetched.body);
   if (reason !== null) return stop(session, sourceId, reason);
   if (fetched.status === 304) return { kind: 'not_modified', url };
   if (fetched.status === 200) {
@@ -321,12 +333,4 @@ async function follow(
   } catch {
     return stop(session, read.sourceId, 'blocked');
   }
-}
-
-function sampleOf(body: Uint8Array): string {
-  return new TextDecoder().decode(body.subarray(0, 8192));
-}
-
-function headerText(headers: Headers): string {
-  return [...headers.entries()].map(([name, value]) => `${name}: ${value}`).join('\n');
 }

@@ -1,3 +1,4 @@
+import { RobotsFailed } from '../scrape/robots';
 import type { PageResult, ScrapeClient } from '../scrape/session';
 import { hasRatesWithoutJs, readHome } from './page';
 
@@ -26,12 +27,31 @@ export interface SurveyRow {
 
 const decode = (body: Uint8Array): string => new TextDecoder().decode(body);
 
-/** A short token for the log and the row: never the error message, which may carry a URL. */
-function errorCode(error: unknown): string {
-  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
-  if (typeof code === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(code)) return code;
+const field = (value: unknown, key: string): unknown =>
+  typeof value === 'object' && value !== null && key in value
+    ? (value as Record<string, unknown>)[key]
+    : undefined;
+
+function codeOf(error: unknown): string {
+  // AbortSignal.timeout rejects with a DOMException whose `code` is a number.
+  if (field(error, 'name') === 'TimeoutError') return 'timeout';
   const http = error instanceof Error ? /^scrape http (\d{3})$/.exec(error.message) : null;
-  return http?.[1] === undefined ? 'unknown' : `http_${http[1]}`;
+  if (http?.[1] !== undefined) return `http_${http[1]}`;
+  // `TypeError: fetch failed` keeps the socket code (ECONNRESET, UND_ERR_*, CERT_*) in `cause`.
+  for (const code of [field(error, 'code'), field(field(error, 'cause'), 'code')]) {
+    if (typeof code === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(code)) return code;
+  }
+  return 'unknown';
+}
+
+/**
+ * A short token for the log and the row, `stage:code`: never the error message, which may carry
+ * a URL. A robots.txt failure is reported as its own stage, whichever page asked for it.
+ */
+function errorCode(stage: 'home' | 'rates', error: unknown): string {
+  return error instanceof RobotsFailed
+    ? `robots:${codeOf(error.cause)}`
+    : `${stage}:${codeOf(error)}`;
 }
 
 function blank(target: SurveyTarget, now: string, status: SurveyRow['status']): SurveyRow {
@@ -70,6 +90,7 @@ export async function surveyOne(
 ): Promise<SurveyRow | null> {
   const sourceId = `bank:${target.institutionId}`;
   const request = { sourceId, timeZone: target.timeZone, excluded: target.excluded };
+  let stage: 'home' | 'rates' = 'home';
   try {
     const home = await client.get({ ...request, url: target.website });
     if (home.kind !== 'ok') return stopped(target, now(), home);
@@ -85,6 +106,7 @@ export async function surveyOne(
       scriptHosts: read.fingerprint.scriptHosts,
     };
     if (read.ratesUrl === null) return row;
+    stage = 'rates';
     const rates = await client.get({ ...request, url: read.ratesUrl });
     if (rates.kind === 'manual') return { ...row, status: 'blocked', blockReason: rates.reason };
     if (rates.kind !== 'ok') return row;
@@ -93,6 +115,6 @@ export async function surveyOne(
       ratesWithoutJs: row.ratesWithoutJs === true || hasRatesWithoutJs(decode(rates.body)),
     };
   } catch (error) {
-    return { ...blank(target, now(), 'error'), errorCode: errorCode(error) };
+    return { ...blank(target, now(), 'error'), errorCode: errorCode(stage, error) };
   }
 }

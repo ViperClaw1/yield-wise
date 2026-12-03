@@ -122,6 +122,7 @@ describe('blocks', () => {
   it('treats a captcha as a captcha and a bare 403 as a block', () => {
     expect(blockReason(200, '', 'please solve the recaptcha')).toBe('captcha');
     expect(blockReason(403, '', 'forbidden')).toBe('blocked');
+    expect(blockReason(202, '', '')).toBe('blocked');
     expect(blockReason(200, '', 'APY 4.00%')).toBeNull();
     expect(blockReason(404, '', 'missing')).toBeNull();
   });

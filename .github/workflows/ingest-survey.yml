@@ -36,6 +36,11 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           FA_SCRAPE_MAILBOX: ${{ secrets.FA_SCRAPE_MAILBOX }}
+      # Banks whose latest row is an error first, then the ones not surveyed yet.
+      - run: pnpm ingest:survey run --retry-errors
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          FA_SCRAPE_MAILBOX: ${{ secrets.FA_SCRAPE_MAILBOX }}
       - run: pnpm ingest:survey run
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}

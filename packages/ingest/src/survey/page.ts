@@ -43,12 +43,20 @@ function absolute(href: string | undefined, base: URL): URL | null {
   }
 }
 
+const DEPOSIT = /\b(cds?|certificates?|savings|money.?market|deposits?)\b/i;
+// ponytail: word list, not a classifier; "Business Savings" loses, "HSA savings" still wins
+const NOT_DEPOSIT = /\b(mortgages?|heloc|home.?equity|loans?|hedging|business|commercial)\b/i;
+
 function rateScore(text: string, url: URL): number {
   const label = text.trim();
+  const both = `${label} ${url.pathname}`;
   let score = 0;
   if (/\brates?\b/i.test(label)) score += 3;
   if (RATE_TEXT.test(label)) score += 2;
   if (RATE_PATH.test(url.pathname)) score += 1;
+  if (DEPOSIT.test(both)) score += 2;
+  // A mortgage or business rates link drops to the threshold, so it is never picked.
+  if (NOT_DEPOSIT.test(both)) score -= 4;
   return score;
 }
 

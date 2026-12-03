@@ -6,8 +6,17 @@ import type { SurveyRow, SurveyTarget } from '../survey/run';
  * The largest institutions by deposits in the current `bank_metrics` version, with a website in
  * the current `institutions` version. An institution with a survey row is skipped, so the next
  * night resumes where the window closed. `bank:` sources that are excluded stay excluded.
+ * With `retryErrors`, only institutions whose latest row is `error` are taken instead.
  */
-export async function surveyTargets(sql: Sql, limit: number): Promise<SurveyTarget[]> {
+export async function surveyTargets(
+  sql: Sql,
+  limit: number,
+  retryErrors = false,
+): Promise<SurveyTarget[]> {
+  const pick = retryErrors
+    ? `(select x.status from survey_results x where x.institution_id = r.institution_id
+        order by x.surveyed_at desc limit 1) = 'error'`
+    : 'not exists (select 1 from survey_results x where x.institution_id = r.institution_id)';
   const result = await sql.query(
     `with ranked as (
        select m.institution_id, m.deposits_usd_thousands
@@ -24,7 +33,7 @@ export async function surveyTargets(sql: Sql, limit: number): Promise<SurveyTarg
      join dataset_versions iv on iv.id = i.version_id and iv.domain = 'institutions' and iv.is_current
      left join sources s on s.id = 'bank:' || r.institution_id
      where i.website is not null
-       and not exists (select 1 from survey_results x where x.institution_id = r.institution_id)
+       and ${pick}
      order by r.deposits_usd_thousands desc, r.institution_id`,
     [limit],
   );
