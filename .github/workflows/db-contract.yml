@@ -39,8 +39,8 @@ jobs:
           SUPABASE_URL: http://127.0.0.1:54321
           SUPABASE_ANON_KEY: ${{ steps.keys.outputs.anon }}
       # Writes versions, so only against the local database; after the read-only contract tests.
-      - name: Parallel publish lock
-        run: pnpm vitest run packages/ingest/src/postgres/publish-lock.test.ts
+      - name: Parallel publish lock and dispatch window
+        run: pnpm vitest run packages/ingest/src/postgres/publish-lock.test.ts packages/ingest/src/postgres/scheduler-window.test.ts
         env:
           SUPABASE_DB_URL_LOCAL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
 

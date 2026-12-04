@@ -6,7 +6,8 @@ import { Agent, fetch as undiciFetch } from 'undici';
  */
 export const SCRAPE_MAX_HEADER_SIZE = 65_536;
 
-const agent = new Agent({ maxHeaderSize: SCRAPE_MAX_HEADER_SIZE });
+// HTTP/1.1 only: some bank CDNs reset HTTP/2 streams (ERR_HTTP2_STREAM_ERROR in the survey).
+const agent = new Agent({ maxHeaderSize: SCRAPE_MAX_HEADER_SIZE, allowH2: false });
 
 function requestUrl(input: Parameters<typeof fetch>[0]): string {
   if (typeof input === 'string') return input;
