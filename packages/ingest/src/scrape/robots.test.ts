@@ -74,6 +74,15 @@ describe('robots.txt in the scrape session', () => {
     expect(calls[1]?.accept).toBe('text/html,application/json;q=0.9,*/*;q=0.8');
   });
 
+  it('stops on a page 406 as a block', async () => {
+    const { client } = sessionOver((url) =>
+      url.endsWith('/robots.txt')
+        ? new Response('', { status: 404 })
+        : new Response('nope', { status: 406 }),
+    );
+    await expect(client.get(page())).resolves.toEqual({ kind: 'manual', reason: 'blocked' });
+  });
+
   it('wraps a failed read so the caller can tell the stage', async () => {
     const timeout = new DOMException('timed out', 'TimeoutError');
     const { client } = sessionOver(() => Promise.reject(timeout));

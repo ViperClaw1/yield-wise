@@ -14,13 +14,17 @@ export function createPacer(clock: {
 
   async function gap(domain: string): Promise<void> {
     const last = lastSent.get(domain);
+    // A timer may fire a millisecond before the wall clock reaches the target: wait again.
+    let sent = clock.now();
     if (last !== undefined) {
-      const wait = Date.parse(last) + SCRAPE_GAP_MS - Date.parse(clock.now());
-      if (wait > 0) await clock.sleep(wait);
-    }
-    const sent = clock.now();
-    if (last !== undefined && Date.parse(sent) < Date.parse(last) + SCRAPE_GAP_MS) {
-      throw new Error('scrape clock did not advance');
+      const due = Date.parse(last) + SCRAPE_GAP_MS;
+      for (let wait = due - Date.parse(sent); wait > 0; wait = due - Date.parse(sent)) {
+        await clock.sleep(wait);
+        const next = clock.now();
+        // Short is fine; standing still or going back would loop forever.
+        if (Date.parse(next) <= Date.parse(sent)) throw new Error('scrape clock did not advance');
+        sent = next;
+      }
     }
     lastSent.set(domain, sent);
   }

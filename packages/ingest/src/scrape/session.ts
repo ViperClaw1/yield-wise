@@ -304,6 +304,8 @@ async function interpret(
     };
   }
   if (fetched.status === 404) return { kind: 'missing' };
+  // The page Accept already ends in `*/*`, so a 406 is a WAF refusing the bot, not the format.
+  if (fetched.status === 406) return stop(session, sourceId, 'blocked');
   throw new Error(`scrape http ${String(fetched.status)}`);
 }
 
