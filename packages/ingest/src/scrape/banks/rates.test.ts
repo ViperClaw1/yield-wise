@@ -99,6 +99,30 @@ describe('pilot bank pages', () => {
     expect(rateFromPercent('3.20')).toBe('0.032');
   });
 
+  it('finds a table without a caption by its header row', () => {
+    const html = SALLIE.replace(/<caption>.*<\/caption>/, '').replace(
+      '<th>Terms</th>',
+      '<th>Certificate of Deposit (CD) rates table</th>',
+    );
+    expect(sallie(html).map((row) => row.termMonths)).toEqual([6, 12, 13]);
+  });
+
+  it('finds a table without a caption by the nearest heading before it', () => {
+    const html = SALLIE.replace(/<caption>.*<\/caption>/, '').replace(
+      '<table>',
+      '<div><h3>Other</h3></div><div><h2>Certificate of Deposit (CD) rates table</h2></div><table>',
+    );
+    expect(sallie(html).map((row) => row.termMonths)).toEqual([6, 12, 13]);
+  });
+
+  it('skips a table whose caption, header and heading lack the label', () => {
+    const html = SALLIE.replace(/<caption>.*<\/caption>/, '').replace(
+      '<table>',
+      '<h3>Savings rates</h3><table>',
+    );
+    expect(sallie(html)).toEqual([]);
+  });
+
   it('labels Sallie Mae CDs personal only when the page says so', () => {
     const label = (html: string) => readConfig(SALLIE_CONFIG, html).products[0]?.eligibility;
     expect(label(SALLIE)).toMatchObject({ label: 'Personal accounts only' });
