@@ -57,10 +57,10 @@ export const SCHEMA = obj({
 export const SYSTEM = `You onboard a US bank's public CD rate page for a rate comparison site.
 You receive the page as cleaned HTML, links kept, followed by the page's JSON-LD blocks (application/ld+json), each as one line of text. Propose a configuration that a deterministic reader will run every night, and list the CD products you read yourself.
 
-config.kind picks the reader. Use html_table when the rates are in a captioned HTML table, ld_json when the rates are in a JSON-LD block. Fill the fields of the other reader with empty strings and zeros.
+config.kind picks the reader. Use html_table when the rates are in an HTML table, ld_json when the rates are in a JSON-LD block. Fill the fields of the other reader with empty strings and zeros.
 
 The html_table reader:
-- It takes every <table> whose <caption> text contains config.caption, and every <tr> in it.
+- It takes every <table> where config.caption is contained in the text of the table's <caption>, or of its first <tr>, or of the nearest h1-h6 heading before the table, and every <tr> in it. Pick text that only the CD rate table carries, so no other table matches.
 - In each row, cell config.columns.term (0-based, th and td alike) holds the term ("12 months"), and cell config.columns.apy holds the APY; config.apy is a JavaScript regular expression source whose group 1 is the APY percent ("4.60").
 The ld_json reader:
 - It parses each JSON-LD block. Paths are dot-separated keys; an array met on a path is flattened, so "@graph.offers" reaches every offer of every node, and "" is the block itself.
@@ -76,7 +76,7 @@ Rules:
 - ratePercent is the interest rate (not the APY) the page states for that term, as written ("4.50"), with its quote in rateQuote. If the page states no interest rate for the term, both are empty strings.
 - If the page states no minimum deposit, page.minDollars and every product's minDollars and minQuote are empty strings. If it states no compounding sentence, page.compounding is null. If it states no day-count penalty, page.penalties is empty and every product's penaltyDays is 0 with an empty penaltyQuote.
 - pdfUrl is the href of the page's link to the bank's Truth in Savings or account disclosure PDF for CDs, as written on the page, or an empty string if there is none. Never build or guess a URL.
-- If the page has neither a rate table with a caption nor rates in JSON-LD, or no stated rate date, set supported to false and say which in reason. Still fill the other fields with empty strings, zeros, nulls and empty arrays.
+- If the page has neither a rate table nor rates in JSON-LD, or no stated rate date, set supported to false and say which in reason. Still fill the other fields with empty strings, zeros, nulls and empty arrays.
 - List products in table order.`;
 
 /** ADR-026 check 4 asks for a different prompt: products only, no reader to configure. */
