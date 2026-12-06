@@ -4,7 +4,10 @@ export type AdapterConfig = HtmlTableConfig | LdJsonConfig;
 
 export interface HtmlTableConfig extends ConfigBase {
   kind: 'html_table';
-  /** Only tables whose caption contains this text. */
+  /**
+   * Only tables where this text is in the caption, the first row, or the nearest heading
+   * before the table. The name stays `caption` so stored configs keep working.
+   */
   caption: string;
   /** Cell indexes in a row (`th` and `td` alike). */
   columns: { term: number; apy: number };

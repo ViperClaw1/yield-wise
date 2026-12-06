@@ -130,10 +130,36 @@ interface OfferRow {
   apyText: string;
 }
 
+type DomNode = Parameters<cheerio.CheerioAPI['contains']>[0];
+
+const HEADINGS = 'h1, h2, h3, h4, h5, h6';
+
+/** The nearest heading before `table` in document order, climbing out of wrappers. */
+function headingBefore(page: cheerio.CheerioAPI, table: DomNode): string {
+  for (let node = page(table); node.length > 0; node = node.parent()) {
+    for (const sibling of node.prevAll().toArray()) {
+      const own = page(sibling);
+      const heading = own.is(HEADINGS) ? own : own.find(HEADINGS).last();
+      if (heading.length > 0) return flat(heading.text());
+    }
+  }
+  return '';
+}
+
+/** A table matches on its caption, its first row, or the nearest heading before it. */
+function tableMatches(page: cheerio.CheerioAPI, table: DomNode, label: string): boolean {
+  const own = page(table);
+  return [
+    own.find('caption').text(),
+    own.find('tr').first().text(),
+    headingBefore(page, table),
+  ].some((text) => flat(text).includes(label));
+}
+
 function tableRows(config: HtmlTableConfig, html: string): OfferRow[] {
   const page = cheerio.load(html);
   return page('table')
-    .filter((_, table) => flat(page(table).find('caption').text()).includes(config.caption))
+    .filter((_, table) => tableMatches(page, table, config.caption))
     .find('tr')
     .toArray()
     .map((row) => {
