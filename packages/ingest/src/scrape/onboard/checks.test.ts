@@ -19,6 +19,10 @@ describe('check 5: APY against the stated rate', () => {
     expect(apyRateFailures([cd(12, '4.70', '4.50')], 'monthly')).toEqual(['apy_rate_mismatch:12']);
   });
 
+  it('skips the check when the page states no compounding frequency', () => {
+    expect(apyRateFailures([cd(12, '4.60', '4.50')], null)).toEqual([]);
+  });
+
   it('skips a term whose page states no rate, and holds a rate it cannot parse', () => {
     expect(apyRateFailures([cd(12, '4.60')], 'daily')).toEqual([]);
     expect(apyRateFailures([cd(6, '4.60', 'four')], 'daily')).toEqual(['apy_rate_mismatch:6']);

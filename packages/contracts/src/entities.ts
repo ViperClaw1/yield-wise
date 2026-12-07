@@ -123,7 +123,10 @@ const ProductShape = z.strictObject({
   termMonths: z.int().positive().nullable(), // null: no term
   tierMode: z.enum(['whole_balance', 'marginal']),
   tiers: z.array(RateTier).min(1),
-  compounding: z.enum(['daily', 'monthly', 'quarterly', 'semiannual', 'annual', 'at_maturity']),
+  // null: the bank did not state a compounding frequency (ADR-028). Do not guess one.
+  compounding: z
+    .enum(['daily', 'monthly', 'quarterly', 'semiannual', 'annual', 'at_maturity'])
+    .nullable(),
   minOpening: NonNegativeCents,
   maxDeposit: NonNegativeCents.nullable(),
   earlyWithdrawal: fact(EarlyWithdrawal), // with document, page and quote

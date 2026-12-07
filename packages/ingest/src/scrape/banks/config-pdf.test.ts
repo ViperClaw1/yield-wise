@@ -69,3 +69,30 @@ describe('html_table with a Truth in Savings PDF (ADR-028)', () => {
     expect(() => asAdapterConfig(http)).toThrow('adapter_config_invalid');
   });
 });
+
+/** Rates, date, minimum and a day-count penalty. No compounding sentence. */
+const UNSTATED_PAGE = `<html><body>
+<table><caption>Certificate of Deposit (CD) rates table showing terms and APYs.</caption>
+<tr><th>Terms</th><th>APY</th></tr>
+<tr><td>6 months</td><td>3.20% APY</td></tr></table>
+<p>The minimum deposit and balance is $2,500, and your returns are guaranteed.</p>
+<p>Certificates of Deposit may change after maturity and are accurate as of 11/16/2026.</p>
+<p>If your CD has a maturity of twelve (12) months or less, the penalty we impose will equal ninety (90) days’ simple interest on the amount withdrawn subject to penalty.</p>
+<p>If your CD has a maturity greater than twelve (12) months, the penalty we impose will equal one hundred eighty (180) days’ simple interest on the amount withdrawn subject to penalty.</p>
+</body></html>`;
+
+describe('html_table with no stated compounding (ADR-028)', () => {
+  const page = { ...SALLIE_CONFIG.page };
+  delete page.compounding;
+  const config: HtmlTableConfig = { ...SALLIE_CONFIG, page };
+
+  it('reads the products and records compounding as null', () => {
+    const products = readConfig(config, UNSTATED_PAGE, null).products;
+    expect(products.map((p) => p.termMonths)).toEqual([6]);
+    expect(products[0]?.compounding).toBeNull();
+  });
+
+  it('accepts the config', () => {
+    expect(asAdapterConfig(config)).toBe(config);
+  });
+});

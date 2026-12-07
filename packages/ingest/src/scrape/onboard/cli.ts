@@ -24,6 +24,7 @@ import { assertPublicPage } from '../rules';
 import { createScrapeSession } from '../session';
 import { nationalOutliers } from './checks';
 import { sessionPdfFetch } from './fetch-pdf';
+import { windowHold } from './window';
 import { publicationHolds } from './policy';
 import { proposeAdapter, type Bank, type Proposal } from './propose';
 
@@ -71,6 +72,8 @@ async function main(argv: readonly string[], env: NodeJS.ProcessEnv): Promise<vo
   if ((env['ANTHROPIC_API_KEY']?.trim() ?? '') === '')
     throw new Error('ANTHROPIC_API_KEY is missing');
   const bank = await bankOf(env, institutionId, url);
+  const hold = windowHold(new Date().toISOString(), bank.timeZone);
+  if (hold !== null) throw new Error(`onboard ${institutionId} ${hold}`);
   const sourceId = `bank:${institutionId}`;
   await withClient(databaseUrl(env), (sql) =>
     upsertBankSources(sql, [
@@ -99,8 +102,10 @@ async function main(argv: readonly string[], env: NodeJS.ProcessEnv): Promise<vo
   });
   if (page.kind !== 'ok') {
     session.flushLoad();
-    out(`onboard ${institutionId} held reason=${page.kind === 'manual' ? page.reason : page.kind}`);
-    return;
+    // No proposal was made: a red job, not a green one with the reason buried in the log.
+    throw new Error(
+      `onboard ${institutionId} held reason=${page.kind === 'manual' ? page.reason : page.kind}`,
+    );
   }
   const { snapshotId } = await saveInstitutionSnapshot(env, {
     sourceId,
@@ -209,7 +214,10 @@ function isDirect(): boolean {
 if (isDirect()) {
   loadLocalEnv();
   main(process.argv.slice(2), process.env).catch((error: unknown) => {
-    process.stderr.write(`${error instanceof Error ? error.message : 'onboard failed'}\n`);
+    const message = error instanceof Error ? error.message : 'onboard failed';
+    process.stderr.write(`${message}\n`);
+    // An annotation on the run summary, so the reason is visible without opening the log.
+    if (process.env['GITHUB_ACTIONS'] === 'true') out(`::error::${message.replace(/\r?\n/g, ' ')}`);
     process.exitCode = 1;
   });
 }

@@ -24,6 +24,8 @@ const isMonths = (value: unknown): boolean =>
   (typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 600);
 
 export const FACTS = ['minDollars', 'compounding', 'penalties'] as const;
+/** A missing compounding frequency is null on the product, not a rejected config (ADR-028). */
+const REQUIRED_FACTS = ['minDollars', 'penalties'] as const;
 
 /** Fact patterns of one source: each present one well formed. */
 function patternsValid(source: unknown): boolean {
@@ -95,7 +97,7 @@ const CONFIG_CHECKS: readonly ((c: unknown) => boolean)[] = [
     );
   },
   (c) =>
-    FACTS.every(
+    REQUIRED_FACTS.every(
       (fact) =>
         field(field(c, 'page'), fact) !== undefined || field(field(c, 'pdf'), fact) !== undefined,
     ),

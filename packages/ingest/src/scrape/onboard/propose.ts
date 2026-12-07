@@ -248,7 +248,7 @@ export async function proposeAdapter(input: {
     products: answer.products,
   };
   if (!answer.supported) {
-    const failures = [`unsupported:${answer.reason.slice(0, 200)}`];
+    const failures = [`unsupported:${answer.reason}`];
     return { ...base, config: null, failures, usage: usageOf(messages), pdf: null };
   }
   const pageConfig = configOf(answer.config, input.bank);

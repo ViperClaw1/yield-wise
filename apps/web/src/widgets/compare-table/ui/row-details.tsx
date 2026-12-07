@@ -13,7 +13,7 @@ import {
 import Link from 'next/link';
 import { FactValue, SourceCitation } from '@/entities/fact';
 import { SafetyBadge } from '@/entities/institution';
-import { headlineApy } from '@/entities/product';
+import { compoundingText, headlineApy } from '@/entities/product';
 import { defaultAssumptions, useProfileDraft } from '@/entities/profile';
 import { CompatibilityBadge } from '@/entities/rule';
 import type { OpenCitation } from '@/features/open-citation';
@@ -96,6 +96,23 @@ function FactGrid(props: {
   const citation = props.onOpen === null ? {} : { onOpenCitation: props.onOpen };
   return (
     <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <dt className="text-xs text-muted">Compounding</dt>
+        <dd className="text-sm">
+          {props.row.product.compounding === null ? (
+            compoundingText(null)
+          ) : (
+            <FactValue
+              fact={{
+                value: compoundingText(props.row.product.compounding),
+                provenance: props.row.product.provenance,
+              }}
+              render={(text) => text}
+              {...citation}
+            />
+          )}
+        </dd>
+      </div>
       <div>
         <dt className="text-xs text-muted">Early withdrawal penalty</dt>
         <dd className="text-sm">

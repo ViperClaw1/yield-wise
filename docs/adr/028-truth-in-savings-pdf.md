@@ -39,3 +39,18 @@ The `pdf` block and check 6 are shared by every config kind. An `ld_json` config
 - Check 6 at night: a mismatch reads no products and queues the bank with `pdf_differs_from_page:<fact>`.
 - Approve: the bank's PDF snapshot at or before the review row's page snapshot is read with it.
 - Not yet: a `documents` row per PDF. `documents` is a versioned domain (title, pages, publication), so it comes with showing the PDF on the site. `bank-pdf-hashes` stays `pending` until the owner decides to remove it; `bank-rates` now stores the hashes.
+
+## Unstated compounding (2026-12-07)
+
+Accepted by the owner 2026-12-07. Amends the rule above that every fact must come from the page or the PDF, and the contract field `Product.compounding`.
+
+A survey of rate pages found a Truth in Savings link on a handful of banks, and few pages state how often interest compounds. `engine` does not use the frequency: APY is already the effective rate. The frequency is for ADR-026 check 5 (APY against the stated interest rate) and for display.
+
+- `Product.compounding` is nullable. `null` means the bank did not state a frequency. The reader does not guess `daily` or `monthly`.
+- `readFacts` no longer requires a compounding pattern. `minDollars` and a day-count penalty are still required, from the page or the PDF. A bank that states neither still yields no products.
+- Check 5 already returns no failures when compounding is null. Check 6 still compares the frequency when both the page and the PDF state one.
+- The product page and the compare row show "Not stated" when the value is null. A stated frequency stays a fact with the page provenance.
+- `products.compounding` drops `not null` (`20261207120000_product_compounding_nullable.sql`). The value check stays; NULL passes it.
+- Finding the disclosure one link away from the rate page, including a large booklet, stays a later step. It can fill a real frequency and the penalty table. It does not block a product whose page states rates, a rate date, a minimum and a day-count penalty.
+
+Rejected: invent a frequency so the old required field stays filled. That would publish a number the bank did not state.

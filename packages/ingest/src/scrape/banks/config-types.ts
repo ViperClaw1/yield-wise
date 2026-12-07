@@ -51,8 +51,9 @@ interface ConfigBase {
     eligibility?: { pattern: string; label: string };
   };
   /**
-   * ADR-028: the Truth in Savings PDF. Its patterns run on the PDF text. Each of minDollars,
-   * compounding and penalties must come from the page or the PDF; from both, they must agree.
+   * ADR-028: the Truth in Savings PDF. Its patterns run on the PDF text. minDollars and
+   * penalties must come from the page or the PDF; from both, they must agree. compounding
+   * may be absent on both: the product then carries null. When both state it, they must agree.
    */
   pdf?: FactPatterns & { url: string };
 }

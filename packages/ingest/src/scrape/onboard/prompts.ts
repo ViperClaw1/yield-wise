@@ -3,7 +3,7 @@ import { int, obj, str } from './model';
 /** The page proposal's prompts and answer schemas (plan 8.5, 8.6; ADR-027). */
 
 /** Bump when a prompt or a schema changes; it is stored on every proposal. */
-export const PROMPT_VERSION = 'onboard-config-4+recheck-4+pdf-1';
+export const PROMPT_VERSION = 'onboard-config-5+recheck-5+pdf-1';
 
 const PRODUCT = obj({
   termMonths: int,
@@ -68,7 +68,7 @@ The ld_json reader:
 - When config.ld.filterPath is not empty, only offers whose value at that path matches the regular expression config.ld.filterPattern are read.
 
 Both readers:
-- Page facts are regular expressions run, case-insensitive, on the page text with whitespace collapsed to single spaces (for ld_json, the page text followed by the JSON-LD lines): page.asOf (groups 1-3: month, day, year of the rate date), page.minDollars (group 1: whole dollars, commas allowed), page.compounding.pattern (must match; value is daily or monthly), page.penalties (each pattern's group 1 is the day count; the first band whose maxTermMonths is null or >= the term applies).
+- Page facts are regular expressions run, case-insensitive, on the page text with whitespace collapsed to single spaces (for ld_json, the page text followed by the JSON-LD lines): page.asOf (groups 1-3: month, day, year; the first match is the date for this table), page.minDollars (group 1: whole dollars, commas allowed), page.compounding.pattern (must match; value is daily or monthly), page.penalties (each pattern's group 1 is the day count; the first band whose maxTermMonths is null or >= the term applies).
 - config.name is the product name; {term} is replaced by the term in months.
 
 Rules:
@@ -76,13 +76,14 @@ Rules:
 - ratePercent is the interest rate (not the APY) the page states for that term, as written ("4.50"), with its quote in rateQuote. If the page states no interest rate for the term, both are empty strings.
 - If the page states no minimum deposit, page.minDollars and every product's minDollars and minQuote are empty strings. If it states no compounding sentence, page.compounding is null. If it states no day-count penalty, page.penalties is empty and every product's penaltyDays is 0 with an empty penaltyQuote.
 - pdfUrl is the href of the page's link to the bank's Truth in Savings or account disclosure PDF for CDs, as written on the page, or an empty string if there is none. Never build or guess a URL.
-- If the page has neither a rate table nor rates in JSON-LD, or no stated rate date, set supported to false and say which in reason. Still fill the other fields with empty strings, zeros, nulls and empty arrays.
+- The rate date is a date the page states for these rates. It counts in any of three places: the sentence "APYs are accurate as of …" (those words, or the same sentence) in the heading of the section that contains the rate table, a footnote for that product, or one statement for the whole page. The sentence may be repeated for other products; a repeat still counts. Write page.asOf so its first match on the flattened text is the date for this table: include words from the nearest heading, so an earlier copy of the sentence does not match first.
+- If the page has neither a rate table nor rates in JSON-LD, or no stated rate date in any of those places, set supported to false and say which in reason. Still fill the other fields with empty strings, zeros, nulls and empty arrays.
 - List products in table order.`;
 
 /** ADR-026 check 4 asks for a different prompt: products only, no reader to configure. */
 export const RECHECK_SYSTEM = `You read a US bank's public CD rate page for a rate comparison site. You receive the page as cleaned HTML followed by its JSON-LD blocks, each as one line of text.
 List every CD product the page states, in the order the page lists them: term in months, APY percent as written ("4.60"), the interest rate (not the APY) as written ("4.50") or an empty string with an empty quote when the page states none for the term, early withdrawal penalty in days of interest for that term (0 with an empty quote when the page states none), minimum opening deposit in whole dollars as written ("2,500", or an empty string with an empty quote when the page states none). Each quote is copied exactly, character for character, from the page text with whitespace collapsed or from a JSON-LD line. Never estimate, round or infer a number.
-If the page states no CD rates with a rate date, set supported to false, say why in reason, and return no products.`;
+A rate date is a date the page states for these CD rates: "APYs are accurate as of …" in the heading of the section that contains them, in a footnote for the product, or once for the whole page. A sentence repeated for other products still counts. If the page states no CD rates, or states rates but no rate date in any of those places, set supported to false, say why in reason, and return no products.`;
 
 export const RECHECK_SCHEMA = obj({
   supported: { type: 'boolean' },
