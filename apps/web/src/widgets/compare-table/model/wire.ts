@@ -1,7 +1,8 @@
 // Compare props are the static shell (ADR-016). A product repeated as a full object is mostly the
 // same source, the same penalty source and one of a handful of eligibility rules. The wire keeps
-// one copy of each and stores an index per row. compounding, validFrom and validTo stay off the
-// page: the row and the engine do not read them.
+// one copy of each and stores an index per row. validFrom and validTo stay off the page:
+// the row and the engine do not read them. compounding is on the wire so the row can show
+// "Not stated" when the bank leaves the frequency out (ADR-028).
 import type {
   Cents,
   EarlyWithdrawal,
@@ -22,6 +23,7 @@ export type CompareProduct = Pick<
   | 'termMonths'
   | 'tierMode'
   | 'tiers'
+  | 'compounding'
   | 'taxTreatment'
   | 'minOpening'
   | 'maxDeposit'
@@ -47,6 +49,7 @@ export interface CompareWire {
   category: ProductCategory;
   tierMode: Product['tierMode'][];
   tiers: Product['tiers'][];
+  compounding: Product['compounding'][];
   taxTreatment: Product['taxTreatment'][];
   minOpening: Cents[];
   maxDeposit: (Cents | null)[];
@@ -103,6 +106,7 @@ export function packCompareProducts(
     category,
     tierMode: [],
     tiers: [],
+    compounding: [],
     taxTreatment: [],
     minOpening: [],
     maxDeposit: [],
@@ -126,6 +130,7 @@ export function packCompareProducts(
     wire.termMonths.push(p.termMonths);
     wire.tierMode.push(p.tierMode);
     wire.tiers.push(p.tiers);
+    wire.compounding.push(p.compounding);
     wire.taxTreatment.push(p.taxTreatment);
     wire.minOpening.push(p.minOpening);
     wire.maxDeposit.push(p.maxDeposit);
@@ -169,6 +174,7 @@ export function unpackCompareProducts(wire: CompareWire): CompareProduct[] {
       termMonths: at(wire.termMonths, i),
       tierMode: at(wire.tierMode, i),
       tiers: at(wire.tiers, i),
+      compounding: at(wire.compounding, i),
       taxTreatment: at(wire.taxTreatment, i),
       minOpening: at(wire.minOpening, i),
       maxDeposit: at(wire.maxDeposit, i),

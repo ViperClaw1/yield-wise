@@ -40,7 +40,8 @@ interface SourceFacts {
 interface PageFacts {
   asOf: string;
   minDollars: string;
-  compounding: 'daily' | 'monthly';
+  /** Null when neither the page nor the PDF states a frequency (ADR-028). */
+  compounding: 'daily' | 'monthly' | null;
   penalties: Band[];
 }
 
@@ -103,11 +104,12 @@ function readFacts(config: AdapterConfig, text: string, pdf: string | null): Fac
   }).map((fact) => `pdf_differs_from_page:${fact}`);
   const merged = { ...doc, ...page };
   const { minDollars, compounding, penalties } = merged;
-  if (mismatches.length > 0 || minDollars === undefined) return { facts: null, mismatches };
-  if (compounding === undefined || penalties === undefined) return { facts: null, mismatches };
+  if (mismatches.length > 0 || minDollars === undefined || penalties === undefined) {
+    return { facts: null, mismatches };
+  }
   const [month, day, year] = [date[1] ?? '', date[2] ?? '', date[3] ?? ''];
   const asOf = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-  return { facts: { asOf, minDollars, compounding, penalties }, mismatches };
+  return { facts: { asOf, minDollars, compounding: compounding ?? null, penalties }, mismatches };
 }
 
 /**

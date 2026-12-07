@@ -2,6 +2,7 @@
 import type { Id, Product } from '@fa/contracts';
 import type { ReactNode } from 'react';
 import { FactValue } from '@/entities/fact';
+import { compoundingText } from '@/entities/product';
 import { RateValue } from '@/shared/ui/rate-value';
 import { openingText, penaltyText, TAX_TREATMENT_LABEL, termText, tierRange } from '../model/terms';
 
@@ -25,6 +26,18 @@ export function Conditions({
       <dl className="space-y-3 text-sm">
         <Row label="Early withdrawal penalty">
           <FactValue fact={product.earlyWithdrawal} render={penaltyText} now={now} {...open} />
+        </Row>
+        <Row label="Compounding">
+          {product.compounding === null ? (
+            compoundingText(null)
+          ) : (
+            <FactValue
+              fact={{ value: compoundingText(product.compounding), provenance: sourced }}
+              render={(text) => text}
+              now={now}
+              {...open}
+            />
+          )}
         </Row>
         <Row label="Minimum to open">
           <FactValue

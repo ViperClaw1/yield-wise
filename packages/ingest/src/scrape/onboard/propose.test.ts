@@ -1,6 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it } from 'vitest';
 import { SALLIE_CONFIG } from '../banks/configs';
+import { SYSTEM } from './prompts';
 import { cleanHtml, ONBOARD_MODEL, proposeAdapter, type ProposedProduct } from './propose';
 
 const PAGE = `<html><head><script>var x = 1;</script></head><body>
@@ -133,6 +134,14 @@ describe('proposeAdapter', () => {
     const proposal = await proposeAdapter({ create, bank, html: PAGE });
     expect(proposal.config).toBeNull();
     expect(proposal.failures).toEqual(['unsupported:no rate table']);
+  });
+
+  it('keeps the full reason when the model rejects the page', async () => {
+    const reason = `No stated rate date for the personal CD rates. ${'x'.repeat(200)}`;
+    const { create } = reply({ ...answer([], false), reason });
+    const proposal = await proposeAdapter({ create, bank, html: PAGE });
+    expect(proposal.failures).toEqual([`unsupported:${reason}`]);
+    expect(SYSTEM).toContain('APYs are accurate as of');
   });
 
   it('stops on a refusal instead of reading an empty answer', async () => {

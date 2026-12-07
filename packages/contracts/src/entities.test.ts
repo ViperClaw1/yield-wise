@@ -110,6 +110,10 @@ describe('Product', () => {
   it('accepts a tiered CD', () => {
     expect(ok(Product, product)).toBe(true);
   });
+  it('accepts an unstated compounding frequency and rejects a guessed one', () => {
+    expect(ok(Product, { ...product, compounding: null })).toBe(true);
+    expect(ok(Product, { ...product, compounding: 'continuous' })).toBe(false);
+  });
   it('rejects overlapping, unsorted or open-ended middle tiers', () => {
     const overlap = [
       { minBalance: 0, maxBalance: 1000, apy: '0.04' },

@@ -6,7 +6,8 @@ export interface HtmlOffer {
   apyPercent: string;
   asOf: string;
   minDollars: string;
-  compounding: 'daily' | 'monthly';
+  /** Null when the page and the PDF state no frequency (ADR-028). */
+  compounding: 'daily' | 'monthly' | null;
   penaltyDays: number | null;
   quote: string;
 }

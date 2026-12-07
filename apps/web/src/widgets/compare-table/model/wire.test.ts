@@ -15,6 +15,7 @@ function kept(p: Product): CompareProduct {
     termMonths: p.termMonths,
     tierMode: p.tierMode,
     tiers: p.tiers,
+    compounding: p.compounding,
     taxTreatment: p.taxTreatment,
     minOpening: p.minOpening,
     maxDeposit: p.maxDeposit,

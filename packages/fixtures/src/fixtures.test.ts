@@ -121,9 +121,13 @@ describe('AC-5: mocks are never presented as data', () => {
 });
 
 describe('variant coverage for E2', () => {
-  const countBy = (key: (p: (typeof f.products)[number]) => string): Map<string, number> => {
+  const countBy = (key: (p: (typeof f.products)[number]) => string | null): Map<string, number> => {
     const counts = new Map<string, number>();
-    for (const p of f.products) counts.set(key(p), (counts.get(key(p)) ?? 0) + 1);
+    for (const p of f.products) {
+      const value = key(p);
+      if (value === null) continue;
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
     return counts;
   };
   /** Variants present, and those with fewer than two products (should be none). */

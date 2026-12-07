@@ -2,6 +2,9 @@
 # bank's overnight window applies), its snapshot in `raw`, one model call, one adapter_configs
 # row. Under the ADR-026 policy (plan 8.7) a proposal with no hold is confirmed by
 # automated_check and the next bank-rates run publishes it; otherwise one review row.
+# Outside the bank's window (22:00–06:00 bank-local) the job fails before writing anything and
+# the error names the bank-local time and the window in UTC. A block (robots, captcha, 401/403/
+# 429) or a missing page fails the job too.
 name: Ingest onboard
 
 on:
