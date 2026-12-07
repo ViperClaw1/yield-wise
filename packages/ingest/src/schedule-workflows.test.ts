@@ -100,6 +100,22 @@ describe('schedule workflows', () => {
     }
   });
 
+  it('sends pg_cron dispatches to yield-wise', () => {
+    const dir = join(process.cwd(), 'supabase/migrations');
+    const urls = readdirSync(dir)
+      .filter((name) => name.endsWith('.sql'))
+      .sort()
+      .flatMap((name) =>
+        [
+          ...readFileSync(join(dir, name), 'utf8').matchAll(
+            /repos\/ViperClaw1\/([a-z0-]+)\/actions\/workflows\//g,
+          ),
+        ].map((match) => match[1]),
+      );
+    expect(urls.at(-1)).toBe('yield-wise');
+    expect(urls.filter((repo) => repo === 'fin-aggr').length).toBeGreaterThan(0);
+  });
+
   it('keeps the runner stdout on the fixed line', () => {
     const source = readFileSync(join(process.cwd(), 'packages/ingest/src/run.ts'), 'utf8');
     expect(source).not.toContain('console.log');
