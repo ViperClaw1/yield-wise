@@ -188,7 +188,7 @@ describe('scheduled run', () => {
     });
     const running = runScheduled(
       'bank-rates',
-      { FA_SCRAPE_MAILBOX: 'ops@fin-aggr.example' },
+      { FA_SCRAPE_MAILBOX: 'ops@yield-wise.example' },
       () => undefined,
     );
     expect(started).toBe(2);
@@ -224,7 +224,7 @@ describe('scheduled run', () => {
       return Promise.resolve();
     });
     await expect(
-      runScheduled('bank-rates', { FA_SCRAPE_MAILBOX: 'ops@fin-aggr.example' }, () => undefined),
+      runScheduled('bank-rates', { FA_SCRAPE_MAILBOX: 'ops@yield-wise.example' }, () => undefined),
     ).rejects.toThrow('bank-rates failed 1: validation');
     expect(followed).toBe(true);
   });
@@ -234,7 +234,7 @@ describe('scheduled run', () => {
     registerBank('bank:a', () => Promise.resolve());
     registerAfterBanks(() => Promise.reject(new Error('headers_overflow')));
     await expect(
-      runScheduled('bank-rates', { FA_SCRAPE_MAILBOX: 'ops@fin-aggr.example' }, (line) =>
+      runScheduled('bank-rates', { FA_SCRAPE_MAILBOX: 'ops@yield-wise.example' }, (line) =>
         lines.push(line),
       ),
     ).resolves.toBeUndefined();

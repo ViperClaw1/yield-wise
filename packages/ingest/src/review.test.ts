@@ -279,6 +279,7 @@ describe('public workflow', () => {
   it('does not upload artifacts', () => {
     const yaml = readFileSync(join(process.cwd(), '.github/workflows/review-age.yml'), 'utf8');
     expect(yaml).not.toContain('upload-artifact');
+    expect(yaml).toContain('GITHUB_REPOSITORY: ${{ github.repository }}');
     const source = readFileSync(join(process.cwd(), 'packages/ingest/src/overdue.ts'), 'utf8');
     expect(source).not.toContain('console.log');
     expect(source).not.toContain('signedUrl');
