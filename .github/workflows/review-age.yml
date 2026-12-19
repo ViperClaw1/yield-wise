@@ -1,6 +1,10 @@
 # Comments on private review issues that have been open for more than 3 days (ADR-020).
-# Also exits 1 when a scheduled ingest source has no job_runs row in its silence window.
-# Stdout is counters, "overdue #N mentioned", and "silent <id>". Diffs and snapshot URLs stay out.
+# Also exits 1 when a scheduled ingest source has no job_runs row in its silence window,
+# a pg_cron dispatch is still failing, dispatch_workflow points at another repository,
+# or a dispatch-* cron job is missing, inactive, or on the wrong schedule.
+# Stdout is counters, "overdue #N mentioned", "silent <id>", "dispatch_failed …",
+# "dispatch_repo_mismatch …", "schedule_drift …", and "schedule_unchecked".
+# Diffs and snapshot URLs stay out.
 name: Review age
 
 on:
@@ -35,3 +39,4 @@ jobs:
         env:
           REVIEW_REPO_TOKEN: ${{ secrets.REVIEW_REPO_TOKEN }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}

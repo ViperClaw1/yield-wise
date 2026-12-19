@@ -2,6 +2,7 @@ import { pathToFileURL } from 'node:url';
 import { databaseUrl, withClient } from './db';
 import { listOverdue, type Sql } from './decisions';
 import { failedDispatches, formatDispatchFailures } from './dispatch';
+import { dispatchRepoMismatch, dispatchScheduleReport } from './dispatch-health';
 import { loadLocalEnv } from './env';
 import { commentOnIssue, issueNumberFromUrl } from './github';
 import {
@@ -40,6 +41,25 @@ export async function mentionOverdue(
   }
 }
 
+/** Silence, open dispatch failures, live repo URL, and cron.job. True means exit 1. */
+export async function reportScheduleHealth(
+  sql: Sql,
+  input: { nowMs: number; repository: string; log: (line: string) => void },
+): Promise<boolean> {
+  const silent = await silentSourceIds(sql, input.nowMs);
+  input.log(formatSilence(silent));
+  const failed = await failedDispatches(sql, input.nowMs);
+  input.log(formatDispatchFailures(failed));
+  const mismatch = await dispatchRepoMismatch(sql, input.repository);
+  if (mismatch !== undefined) {
+    input.log(mismatch);
+    input.log(`::warning::${mismatch}`);
+  }
+  const schedule = await dispatchScheduleReport(sql);
+  for (const line of schedule.lines) input.log(line);
+  return silent.length > 0 || failed.length > 0 || mismatch !== undefined || schedule.failed;
+}
+
 function isDirect(): boolean {
   const entry = process.argv[1];
   return entry !== undefined && import.meta.url === pathToFileURL(entry).href;
@@ -60,11 +80,14 @@ if (isDirect()) {
           process.stdout.write(`${line}\n`);
         },
       });
-      const silent = await silentSourceIds(sql, Date.now());
-      process.stdout.write(`${formatSilence(silent)}\n`);
-      const failed = await failedDispatches(sql, Date.now());
-      process.stdout.write(`${formatDispatchFailures(failed)}\n`);
-      if (silent.length > 0 || failed.length > 0) process.exitCode = 1;
+      const unhealthy = await reportScheduleHealth(sql, {
+        nowMs: Date.now(),
+        repository: process.env['GITHUB_REPOSITORY'] ?? '',
+        log: (line) => {
+          process.stdout.write(`${line}\n`);
+        },
+      });
+      if (unhealthy) process.exitCode = 1;
     }).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : 'review overdue failed';
       process.stderr.write(`${message}\n`);
