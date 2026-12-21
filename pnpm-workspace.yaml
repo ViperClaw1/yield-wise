@@ -3,6 +3,7 @@ packages:
   - packages/*
 
 allowBuilds:
+  protobufjs: false
   puppeteer: true
   sharp: false
   unrs-resolver: false
