@@ -51,9 +51,10 @@ interface ConfigBase {
     eligibility?: { pattern: string; label: string };
   };
   /**
-   * ADR-028: the Truth in Savings PDF. Its patterns run on the PDF text. minDollars and
-   * penalties must come from the page or the PDF; from both, they must agree. compounding
-   * may be absent on both: the product then carries null. When both state it, they must agree.
+   * ADR-028: the Truth in Savings PDF. Its patterns run on the PDF text. minDollars must
+   * come from the page or the PDF. penalties may be absent or empty: the product then carries
+   * `unstated`. compounding may be absent on both: the product then carries null. When both
+   * state a fact, they must agree.
    */
   pdf?: FactPatterns & { url: string };
 }
@@ -62,6 +63,9 @@ export interface FactPatterns {
   /** Group 1 is whole dollars, commas allowed. */
   minDollars?: string;
   compounding?: { pattern: string; value: 'daily' | 'monthly' };
-  /** Group 1 is the day count. The first band whose `maxTermMonths` covers the term wins. */
+  /**
+   * Group 1 is the day count. The first band whose `maxTermMonths` covers the term wins.
+   * Absent or empty: the penalty size was not stated (`unstated`).
+   */
   penalties?: { maxTermMonths: number | null; pattern: string }[];
 }

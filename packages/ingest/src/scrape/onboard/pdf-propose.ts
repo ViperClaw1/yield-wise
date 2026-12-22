@@ -44,7 +44,7 @@ For each fact the disclosure states, give a JavaScript regular expression source
 - minDollars: the minimum opening deposit; the pattern's group 1 is whole dollars as written ("1,000").
 - compounding: the compounding frequency; the pattern must match the sentence; value is daily or monthly.
 - penalties: the early withdrawal penalty in days of interest, one band per term range in the order stated; maxTermMonths is the longest term in months the band covers, or null for the last band; the pattern's group 1 is the day count.
-A fact the text does not state is null (penalties: an empty array). Never estimate, convert or infer a number; a penalty stated in months of interest is not stated in days.`;
+A fact the text does not state is null (penalties: an empty array). An empty penalties array means the size was not stated, not that there is no penalty. Never estimate, convert or infer a number; a penalty stated in months of interest is not stated in days.`;
 
 const RECHECK_SYSTEM = `You read the text of a US bank's Truth in Savings disclosure for certificates of deposit. State, as written in the text: the minimum opening deposit in whole dollars ("1,000", or an empty string if not stated), the compounding frequency (daily, monthly, or an empty string if not stated), and the early withdrawal penalty in days of interest per term range in the order stated (maxTermMonths: the longest term in months the range covers, null for the last range). Never estimate, convert or infer a number.`;
 

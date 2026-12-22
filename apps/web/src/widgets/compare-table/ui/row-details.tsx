@@ -23,6 +23,8 @@ function penaltyText(penalty: EarlyWithdrawal): string {
   switch (penalty.kind) {
     case 'none':
       return 'None';
+    case 'unstated':
+      return 'Amount not stated by the bank';
     case 'days_of_interest':
       return `${String(penalty.days)} days of interest`;
     case 'months_of_interest':

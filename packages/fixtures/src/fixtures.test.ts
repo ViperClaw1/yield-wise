@@ -142,7 +142,13 @@ describe('variant coverage for E2', () => {
 
   it('covers every penalty kind, compounding and tier mode', () => {
     expect(coverage(countBy((p) => p.earlyWithdrawal.value.kind))).toEqual(
-      expected('none', 'days_of_interest', 'months_of_interest', 'percent_of_principal'),
+      expected(
+        'none',
+        'unstated',
+        'days_of_interest',
+        'months_of_interest',
+        'percent_of_principal',
+      ),
     );
     expect(coverage(countBy((p) => p.compounding))).toEqual(
       expected('daily', 'monthly', 'quarterly', 'semiannual', 'annual', 'at_maturity'),
@@ -175,6 +181,7 @@ describe('stability', () => {
     // ea477c50: pilot bank rates sit beside the mock catalog. Product ids use hyphens
     // because a colon cannot be a Windows path segment on the product route.
     // 459d396c: call-report outliers are null, not a boolean, and have no percentile
-    expect(fnv1a(JSON.stringify(f))).toBe('85149612');
+    // df1bb2b0: CD fixtures include an unstated early-withdrawal penalty (ADR-028).
+    expect(fnv1a(JSON.stringify(f))).toBe('df1bb2b0');
   });
 });

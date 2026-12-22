@@ -47,10 +47,26 @@ Accepted by the owner 2026-12-07. Amends the rule above that every fact must com
 A survey of rate pages found a Truth in Savings link on a handful of banks, and few pages state how often interest compounds. `engine` does not use the frequency: APY is already the effective rate. The frequency is for ADR-026 check 5 (APY against the stated interest rate) and for display.
 
 - `Product.compounding` is nullable. `null` means the bank did not state a frequency. The reader does not guess `daily` or `monthly`.
-- `readFacts` no longer requires a compounding pattern. `minDollars` and a day-count penalty are still required, from the page or the PDF. A bank that states neither still yields no products.
+- `readFacts` no longer requires a compounding pattern. `minDollars` is still required, from the page or the PDF. A bank that states no minimum still yields no products. A missing day-count penalty is covered by the 2026-12-22 amendment below.
 - Check 5 already returns no failures when compounding is null. Check 6 still compares the frequency when both the page and the PDF state one.
 - The product page and the compare row show "Not stated" when the value is null. A stated frequency stays a fact with the page provenance.
 - `products.compounding` drops `not null` (`20261207120000_product_compounding_nullable.sql`). The value check stays; NULL passes it.
 - Finding the disclosure one link away from the rate page, including a large booklet, stays a later step. It can fill a real frequency and the penalty table. It does not block a product whose page states rates, a rate date, a minimum and a day-count penalty.
 
 Rejected: invent a frequency so the old required field stays filled. That would publish a number the bank did not state.
+
+## Unstated penalty (2026-12-22)
+
+Accepted by the owner 2026-12-22 as the EverBank onboarding fix. Amends the 2026-12-07 sentence that a day-count penalty is still required.
+
+EverBank's CD page (`/banking/cd`) lists 13 terms and says "Early withdrawal penalties apply" with no day count. The prompt allowed `page.penalties` to be empty and `penaltyDays` 0. The reader then dropped every row, so the proposal failed `config_reads_nothing`. `{ kind: 'none' }` is wrong: that means the bank states there is no penalty.
+
+- `EarlyWithdrawal` gains `{ kind: 'unstated' }`: the bank states that a penalty applies and does not state its size.
+- A config with no penalty pattern, or with `penalties: []`, keeps each rate row and records `unstated`. A declared penalty pattern that does not match still reads no products.
+- The model writes `penaltyDays` 0 and an empty `penaltyQuote` for that case. Check 3 treats that pair as `unstated`. A PDF that later states a day count still fills the days.
+- The site shows "Amount not stated by the bank" under Early withdrawal penalty.
+- The engine deducts no penalty amount, because no size was stated, and says so in an assumption and, when the CD is closed early, in a warning. It does not invent a day count.
+- A term cell may carry a renewal note after the month count (`7 monthAutomatically renews…`). The reader takes the leading month count. A span (`6–8 months`) stays a span.
+- If the page states several rate dates, the prompt asks for the date nearest the rate table.
+
+Rejected: map an unstated size to `{ kind: 'none' }`. That would publish "no penalty" for a bank that says a penalty applies. Rejected: drop the row until a day count appears. That hid every EverBank CD, including the 13-month offer.
