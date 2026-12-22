@@ -9,8 +9,9 @@ export const BANK_DATE_NOT_STATED = 'bank date not stated';
 
 const MONTH = String.raw`months?`;
 const SPAN = String.raw`(?:\u2013|\u2014|-|to)`;
-const RANGE = new RegExp(String.raw`^(\d{1,3})\s*${SPAN}\s*(\d{1,3})\s*-?\s*${MONTH}$`, 'i');
-const EXACT = new RegExp(String.raw`^(\d{1,3})\s*-?\s*${MONTH}$`, 'i');
+const RANGE = new RegExp(String.raw`^(\d{1,3})\s*${SPAN}\s*(\d{1,3})\s*-?\s*${MONTH}`, 'i');
+/** Leading term only: "7 monthAutomatically renews…" is 7 months. A span is matched first. */
+const LEADING = new RegExp(String.raw`^(\d{1,3})\s*-?\s*${MONTH}`, 'i');
 const CONDITIONAL = /new money|requirements met/i;
 
 interface TermRange {
@@ -54,7 +55,7 @@ function termReading(termText: string): TermReading {
   if (text === '') return { termMonths: null, termRange: null, review: null };
   const range = RANGE.exec(text);
   if (range !== null) return rangeReading(text, range[1] ?? '', range[2] ?? '');
-  const exact = EXACT.exec(text);
+  const exact = LEADING.exec(text);
   const months = exact === null ? null : monthCount(exact[1] ?? '');
   if (months === null) return { termMonths: null, termRange: null, review: 'term_unparsed' };
   return { termMonths: months, termRange: null, review: null };

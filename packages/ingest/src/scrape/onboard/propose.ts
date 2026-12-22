@@ -30,7 +30,7 @@ export interface ProposedProduct {
   /** Interest rate as written, or empty when the page states none for the term (check 5). */
   ratePercent: string;
   rateQuote: string;
-  /** 0 with an empty quote when the page states no penalty (then it comes from the PDF). */
+  /** 0 with an empty quote when the page states no day count (unstated, or filled later from the PDF). */
   penaltyDays: number;
   penaltyQuote: string;
   /** Empty with an empty quote when the page states no minimum. */
@@ -173,6 +173,7 @@ function checkProposal(
   try {
     read = readConfig(config, html, pdf?.text ?? null).products.map((row) => {
       const penalty = row.earlyWithdrawal.value;
+      // `unstated` and `none` both compare as penaltyDays 0; the model writes 0 with an empty quote.
       const days = penalty.kind === 'days_of_interest' ? penalty.days : 0;
       return `${String(row.termMonths)}|${row.tiers[0]?.apy ?? ''}|${String(days)}|${String(row.minOpening)}`;
     });

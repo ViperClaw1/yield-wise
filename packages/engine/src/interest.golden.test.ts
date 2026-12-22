@@ -60,6 +60,10 @@ describe('early withdrawal, 12-month CD closed after 6 months', () => {
       EXPECTED['penalty.days90'],
     );
   });
+  it('unstated penalty deducts nothing', () => {
+    // independent calc: the bank stated no size, so 0 cents are deducted
+    expect(penalty(EarlyWithdrawal.parse({ kind: 'unstated' }), 6)).toBe(0);
+  });
   it('golden: 6 months of interest', () => {
     expect(penalty(EarlyWithdrawal.parse({ kind: 'months_of_interest', months: 6 }), 6)).toBe(
       EXPECTED['penalty.months6'],

@@ -103,6 +103,8 @@ describe('RateTier and EarlyWithdrawal', () => {
     expect(ok(EarlyWithdrawal, { kind: 'months_of_interest', days: 3 })).toBe(false);
     expect(ok(EarlyWithdrawal, { kind: 'market_sale', holdDays: 45 })).toBe(true);
     expect(ok(EarlyWithdrawal, { kind: 'market_sale', holdDays: -1 })).toBe(false);
+    expect(ok(EarlyWithdrawal, { kind: 'unstated' })).toBe(true);
+    expect(ok(EarlyWithdrawal, { kind: 'unstated', days: 0 })).toBe(false);
   });
 });
 
