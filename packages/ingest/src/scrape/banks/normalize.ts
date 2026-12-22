@@ -168,8 +168,14 @@ export function htmlOfferToProduct(input: {
     minOpening,
     maxDeposit: null,
     earlyWithdrawal: {
-      value: penaltyOf(input.offer.penaltyDays),
-      provenance: cited(sourceId, input.url, input.offer.asOf, input.offer.quote),
+      value:
+        input.offer.penaltyUnstated === true
+          ? { kind: 'unstated' }
+          : penaltyOf(input.offer.penaltyDays),
+      provenance:
+        input.offer.penaltyUnstated === true
+          ? pageProvenance(sourceId, input.url, input.offer.asOf)
+          : cited(sourceId, input.url, input.offer.asOf, input.offer.quote),
     },
     eligibility: input.eligibility,
     taxTreatment: 'taxable',
