@@ -80,6 +80,8 @@ export type RateTier = z.infer<typeof RateTier>;
 
 export const EarlyWithdrawal = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('none') }),
+  // The bank states that a penalty applies and does not state its size (ADR-028). Not `none`.
+  z.strictObject({ kind: z.literal('unstated') }),
   z.strictObject({ kind: z.literal('days_of_interest'), days: z.int().positive() }),
   z.strictObject({ kind: z.literal('months_of_interest'), months: z.int().positive() }),
   z.strictObject({ kind: z.literal('percent_of_principal'), rate: Rate }),
@@ -129,7 +131,8 @@ const ProductShape = z.strictObject({
     .nullable(),
   minOpening: NonNegativeCents,
   maxDeposit: NonNegativeCents.nullable(),
-  earlyWithdrawal: fact(EarlyWithdrawal), // with document, page and quote
+  // A day count carries the page quote. `unstated` may omit the document: no size was quoted.
+  earlyWithdrawal: fact(EarlyWithdrawal),
   eligibility: Rule,
   taxTreatment: z.enum(['taxable', 'state_local_exempt', 'federal_exempt']),
   validFrom: IsoDate,

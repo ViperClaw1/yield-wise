@@ -36,6 +36,26 @@ describe('assumptions, warnings and steps', () => {
   it('a days-of-interest penalty adds the day count assumption', () => {
     expect(ids(run({ product: { earlyWithdrawal: DAYS_90 } }))).toContain('day_count_365');
   });
+  describe('unstated penalty', () => {
+    const UNSTATED = EarlyWithdrawal.parse({ kind: 'unstated' });
+    const early = (holdingMonths: number): ReturnType<typeof run> =>
+      run({ product: { earlyWithdrawal: UNSTATED }, holdingMonths });
+    it('adds the assumption that the size was not deducted', () => {
+      expect(ids(early(12))).toContain('unstated_penalty_not_deducted');
+    });
+    it('deducts no penalty amount when closed early', () => {
+      // independent calc: the size is unknown, so 0 cents are deducted
+      expect(early(6).earlyWithdrawalPenalty).toBe(0);
+    });
+    it('warns that the stated penalty was not deducted', () => {
+      expect(early(6).warnings).toContain(
+        'The bank states an early withdrawal penalty but not its size, so no penalty amount is deducted.',
+      );
+      expect(early(12).warnings).not.toContain(
+        'The bank states an early withdrawal penalty but not its size, so no penalty amount is deducted.',
+      );
+    });
+  });
   describe('market sale', () => {
     const SALE = EarlyWithdrawal.parse({ kind: 'market_sale', holdDays: 45 });
     const sale = (holdingMonths: number): ReturnType<typeof run> =>
@@ -113,6 +133,7 @@ const apy = fc
   .map((bp) => Rate.parse(`0.${String(bp).padStart(4, '0')}`));
 const penaltyArb = fc.oneof(
   fc.constant(EarlyWithdrawal.parse({ kind: 'none' })),
+  fc.constant(EarlyWithdrawal.parse({ kind: 'unstated' })),
   fc
     .integer({ min: 1, max: 365 })
     .map((days) => EarlyWithdrawal.parse({ kind: 'days_of_interest', days })),

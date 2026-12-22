@@ -84,7 +84,9 @@ const KEYS: Record<(typeof FACTS)[number], (facts: SourceFacts) => string | unde
   minDollars: (f) => f.minDollars,
   compounding: (f) => f.compounding,
   penalties: (f) =>
-    f.penalties?.map((b) => `${String(b.maxTermMonths)}:${String(b.days)}`).join(','),
+    f.penalties === undefined || f.penalties.length === 0
+      ? undefined
+      : f.penalties.map((b) => `${String(b.maxTermMonths)}:${String(b.days)}`).join(','),
 };
 
 interface Facts {
@@ -103,13 +105,21 @@ function readFacts(config: AdapterConfig, text: string, pdf: string | null): Fac
     return a !== undefined && b !== undefined && a !== b;
   }).map((fact) => `pdf_differs_from_page:${fact}`);
   const merged = { ...doc, ...page };
-  const { minDollars, compounding, penalties } = merged;
-  if (mismatches.length > 0 || minDollars === undefined || penalties === undefined) {
+  const { minDollars, compounding } = merged;
+  const penalties = statedBands(page.penalties, doc.penalties);
+  if (mismatches.length > 0 || minDollars === undefined) {
     return { facts: null, mismatches };
   }
   const [month, day, year] = [date[1] ?? '', date[2] ?? '', date[3] ?? ''];
   const asOf = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
   return { facts: { asOf, minDollars, compounding: compounding ?? null, penalties }, mismatches };
+}
+
+/** Page bands win when the page states a day count. An empty list means the size was not stated. */
+function statedBands(page: Band[] | undefined, doc: Band[] | undefined): Band[] {
+  if (page !== undefined && page.length > 0) return page;
+  if (doc !== undefined && doc.length > 0) return doc;
+  return [];
 }
 
 /**
@@ -191,8 +201,11 @@ export function extractOffers(
       opensOnlineNationwide: true,
     }).termMonths;
     if (rate === null || term === null) return [];
-    const band = facts.penalties.find((p) => p.maxTermMonths === null || term <= p.maxTermMonths);
-    if (band === undefined) return [];
+    const unstated = facts.penalties.length === 0;
+    const band = unstated
+      ? undefined
+      : facts.penalties.find((p) => p.maxTermMonths === null || term <= p.maxTermMonths);
+    if (!unstated && band === undefined) return [];
     return [
       {
         name: config.name.replace('{term}', String(term)),
@@ -202,8 +215,9 @@ export function extractOffers(
         asOf: facts.asOf,
         minDollars: facts.minDollars,
         compounding: facts.compounding,
-        penaltyDays: band.days,
-        quote: band.quote,
+        penaltyDays: band?.days ?? null,
+        ...(unstated ? { penaltyUnstated: true } : {}),
+        quote: band?.quote ?? '',
       },
     ];
   });

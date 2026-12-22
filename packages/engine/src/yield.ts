@@ -79,6 +79,11 @@ const A = {
     text: 'Selling before maturity happens at the market price. The gain or loss on that sale is not included: only interest earned while held is counted.',
     editable: false,
   },
+  unstatedPenalty: {
+    id: 'unstated_penalty_not_deducted',
+    text: 'The bank states an early withdrawal penalty but not its size. The calculation does not deduct a penalty amount.',
+    editable: false,
+  },
   stateRate: {
     id: 'state_single_rate',
     text: 'State tax uses one rate for all income: exact where the state has no income tax or a flat rate; in states with graduated brackets it is the top bracket rate, so state tax may be overstated.',
@@ -90,6 +95,8 @@ const WARN_NOT_RENEWED = 'The rate is not renewed after the term: interest stops
 const WARN_NEGATIVE = 'The early withdrawal penalty is larger than the interest earned.';
 const WARN_MARKET_SALE =
   'Selling before maturity: the sale price depends on the market, so you may get back more or less than you paid.';
+const WARN_UNSTATED_PENALTY =
+  'The bank states an early withdrawal penalty but not its size, so no penalty amount is deducted.';
 const warnHold = (days: number): string =>
   `In TreasuryDirect the security must be held ${String(days)} days before it can be sold or transferred.`;
 
@@ -103,6 +110,7 @@ export function yieldAssumptionCatalog(): readonly Assumption[] {
     A.treasury,
     A.dayCount,
     A.marketSale,
+    A.unstatedPenalty,
     A.stateRate,
   ];
 }
@@ -123,6 +131,7 @@ function assumptionsFor(product: YieldProduct): Assumption[] {
     ...(product.category === 'treasury' ? [A.treasury] : []),
     ...(product.earlyWithdrawal.kind === 'days_of_interest' ? [A.dayCount] : []),
     ...(product.earlyWithdrawal.kind === 'market_sale' ? [A.marketSale] : []),
+    ...(product.earlyWithdrawal.kind === 'unstated' ? [A.unstatedPenalty] : []),
     ...(product.taxTreatment === 'state_local_exempt' ? [] : [A.stateRate]),
   ];
 }
@@ -140,6 +149,7 @@ const PENALTY: Record<YieldProduct['earlyWithdrawal']['kind'], string> = {
   months_of_interest: 'Months of interest at the account APY',
   percent_of_principal: 'Percent of the principal',
   market_sale: 'No penalty: sold at the market price, gain or loss not included',
+  unstated: 'Penalty stated, amount not stated: not deducted',
 };
 
 type Row = [
@@ -290,6 +300,9 @@ export function computeNetYield(input: NetYieldInput): NetYieldResult {
       ...(interest.cappedAtTerm ? [WARN_NOT_RENEWED] : []),
       ...(netInterest < 0 ? [WARN_NEGATIVE] : []),
       ...marketSaleWarnings(input, interest),
+      ...(product.earlyWithdrawal.kind === 'unstated' && interest.closedEarly
+        ? [WARN_UNSTATED_PENALTY]
+        : []),
     ],
   };
 }
