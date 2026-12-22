@@ -38,6 +38,7 @@ const CD_PENALTIES: readonly EarlyWithdrawal[] = [
   { kind: 'months_of_interest', months: 6 },
   { kind: 'percent_of_principal', rate: bps(100) },
   { kind: 'none' },
+  { kind: 'unstated' },
   { kind: 'days_of_interest', days: 180 },
   { kind: 'months_of_interest', months: 12 },
 ];
@@ -87,6 +88,8 @@ export function penaltyQuote(penalty: EarlyWithdrawal): string {
   switch (penalty.kind) {
     case 'none':
       return 'No penalty applies to withdrawals.';
+    case 'unstated':
+      return 'Early withdrawal penalties apply.';
     case 'days_of_interest':
       return `Early withdrawal penalty: ${String(penalty.days)} days of simple interest on the amount withdrawn.`;
     case 'months_of_interest':

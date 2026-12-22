@@ -62,9 +62,13 @@ describe('html_table with a Truth in Savings PDF (ADR-028)', () => {
     expect(pdfMismatches(WITH_PDF, PAGE, PDF)).toEqual([]);
   });
 
-  it('accepts a config whose facts come from either source and rejects one missing a fact', () => {
+  it('accepts a config whose facts come from either source and rejects one missing the minimum', () => {
     expect(asAdapterConfig(WITH_PDF)).toBe(WITH_PDF);
-    expect(() => asAdapterConfig({ ...SALLIE_CONFIG, page })).toThrow('adapter_config_invalid');
+    expect(asAdapterConfig({ ...SALLIE_CONFIG, page })).toEqual({ ...SALLIE_CONFIG, page });
+    const noMin = { asOf, ...(eligibility === undefined ? {} : { eligibility }) };
+    expect(() => asAdapterConfig({ ...SALLIE_CONFIG, page: noMin })).toThrow(
+      'adapter_config_invalid',
+    );
     const http = { ...WITH_PDF, pdf: { ...WITH_PDF.pdf, url: 'http://x.example/a.pdf' } };
     expect(() => asAdapterConfig(http)).toThrow('adapter_config_invalid');
   });

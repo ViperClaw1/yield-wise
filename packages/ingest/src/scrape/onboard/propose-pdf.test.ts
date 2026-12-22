@@ -154,7 +154,7 @@ describe('proposeAdapter with a Truth in Savings PDF (ADR-028)', () => {
   it('keeps a failed PDF read as a review reason and reads nothing without it', async () => {
     const fetchPdf: PdfFetch = () => Promise.resolve({ failure: 'pdf_not_pdf' });
     const proposal = await proposeAdapter({ create: model(), bank, html: PAGE, fetchPdf });
-    expect(proposal.failures).toEqual(['pdf_not_pdf', 'config_reads_nothing']);
+    expect(proposal.failures).toEqual(['pdf_not_pdf']);
     expect(proposal.pdf).toBeNull();
   });
 });

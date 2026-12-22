@@ -18,6 +18,24 @@ describe('HTML rate-table rules', () => {
     expect(classifyTableRow(row({ termText: '6–6 Month' })).termMonths).toBe(6);
   });
 
+  it('reads a leading month count and ignores the renewal note after it', () => {
+    expect(
+      classifyTableRow(
+        row({ termText: '7 monthAutomatically renews into a 6-month CD at maturity.' }),
+      ).termMonths,
+    ).toBe(7);
+    expect(
+      classifyTableRow(
+        row({ termText: '13 monthAutomatically renews into a 12-month CD at maturity.' }),
+      ).termMonths,
+    ).toBe(13);
+    expect(
+      classifyTableRow(
+        row({ termText: '25 monthAutomatically renews into a 24-month CD at maturity.' }),
+      ).termMonths,
+    ).toBe(25);
+  });
+
   it('does not turn a term span into one termMonths', () => {
     const reading = classifyTableRow(row({ termText: '6–8 Month' }));
     expect(reading.termMonths).toBeNull();
