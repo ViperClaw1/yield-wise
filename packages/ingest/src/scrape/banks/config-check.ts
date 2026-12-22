@@ -24,8 +24,11 @@ const isMonths = (value: unknown): boolean =>
   (typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 600);
 
 export const FACTS = ['minDollars', 'compounding', 'penalties'] as const;
-/** A missing compounding frequency is null on the product, not a rejected config (ADR-028). */
-const REQUIRED_FACTS = ['minDollars', 'penalties'] as const;
+/**
+ * A missing compounding frequency is null on the product. A missing day-count penalty is
+ * `unstated`: the bank may say a penalty applies without a size (ADR-028).
+ */
+const REQUIRED_FACTS = ['minDollars'] as const;
 
 /** Fact patterns of one source: each present one well formed. */
 function patternsValid(source: unknown): boolean {
@@ -39,7 +42,6 @@ function patternsValid(source: unknown): boolean {
         oneOf(field(compounding, 'value'), ['daily', 'monthly']))) &&
     (bands === undefined ||
       (Array.isArray(bands) &&
-        bands.length > 0 &&
         bands.every(
           (band) => compiles(field(band, 'pattern')) && isMonths(field(band, 'maxTermMonths')),
         )))

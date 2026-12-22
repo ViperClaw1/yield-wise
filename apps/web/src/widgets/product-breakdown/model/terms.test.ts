@@ -7,6 +7,7 @@ const days = { kind: 'days_of_interest', days: 90 } as const satisfies EarlyWith
 describe('product terms', () => {
   it('names a penalty, an open tier and a minimum in words', () => {
     expect(penaltyText({ kind: 'none' })).toBe('None');
+    expect(penaltyText({ kind: 'unstated' })).toBe('Amount not stated by the bank');
     expect(penaltyText(days)).toBe('90 days of interest');
     expect(penaltyText({ kind: 'months_of_interest', months: 3 })).toBe('3 months of interest');
     expect(penaltyText({ kind: 'percent_of_principal', rate: parseRate('0.01') })).toBe(

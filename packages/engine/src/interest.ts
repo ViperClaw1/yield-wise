@@ -66,6 +66,9 @@ function penaltyFor(
   switch (rule.kind) {
     case 'none':
       return new D(0);
+    case 'unstated':
+      // The bank states a penalty and not its size. Do not invent a day count; yield.ts says so.
+      return new D(0);
     case 'days_of_interest':
       // simple, not compounded: amount × apy × days / 365 (issuer terms: "days of simple interest")
       return portions.reduce(
