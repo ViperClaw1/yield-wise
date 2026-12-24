@@ -1,0 +1,71 @@
+name: Schedule first onboard diagnostics batch
+
+on:
+  schedule:
+    - cron: '15 6 25 12 *'
+
+permissions:
+  actions: write
+
+concurrency:
+  group: onboard-diagnostics-2026-12-25
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: ${{ github.run_attempt == 1 }}
+    name: Dispatch ${{ matrix.bank.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        bank:
+          - name: EverBank
+            institution: fdic:34775
+            url: https://www.everbank.com/banking/cd
+          - name: Live Oak Bank
+            institution: fdic:58665
+            url: https://www.liveoak.bank/personal-savings/
+          - name: Toyota Financial Savings Bank
+            institution: fdic:57542
+            url: https://www.toyotabank.com/content/tmcc-tfsb/us/en/savings---cds.html
+          - name: Popular Bank
+            institution: fdic:34967
+            url: https://www.popularbank.com/savings/
+          - name: Customers Bank
+            institution: fdic:34444
+            url: https://www.customersbank.com/cds/
+          - name: Axos Bank
+            institution: fdic:35546
+            url: https://www.axosbank.com/personal/bank/axos-one
+    steps:
+      - name: Dispatch server-side
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INSTITUTION: ${{ matrix.bank.institution }}
+          RATES_URL: ${{ matrix.bank.url }}
+          ONBOARD_REF: pilot-50/onboard-diagnostics
+        run: |
+          read -r date_utc time_utc < <(date -u '+%F %H%M')
+          # Cron recurs yearly. The authorized batch is for this date only.
+          if [[ "$date_utc" != 2026-12-25 ]]; then
+            printf 'Skipped: this batch is only for 2026-12-25 UTC.\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Both bank-local windows overlap 06:00–11:00 UTC on this date.
+          # Leave at least 15 minutes for the downstream workflow.
+          if [[ "$time_utc" < 0615 || "$time_utc" > 1044 ]]; then
+            echo "::error::Outside the agreed dispatch window for $INSTITUTION ($time_utc UTC)"
+            exit 1
+          fi
+          run_url=$(gh api --method POST -H 'X-GitHub-Api-Version: 2026-03-10' \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/ingest-onboard.yml/dispatches" \
+            -f "ref=$ONBOARD_REF" -f "inputs[institution]=$INSTITUTION" \
+            -f "inputs[url]=$RATES_URL" --jq '.html_url // empty')
+          if [[ -z "$run_url" ]]; then
+            echo "::error::GitHub returned no run URL for $INSTITUTION. Check Actions before retrying."
+            exit 1
+          fi
+          printf -- '- [%s](%s)\n' "$INSTITUTION" "$run_url" >> "$GITHUB_STEP_SUMMARY"
