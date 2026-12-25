@@ -2,7 +2,7 @@ name: Schedule first onboard diagnostics batch
 
 on:
   schedule:
-    - cron: '15 6 25 12 *'
+    - cron: '17 6 25 12 *'
 
 permissions:
   actions: write
