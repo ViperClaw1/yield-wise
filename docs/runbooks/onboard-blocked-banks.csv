@@ -1,0 +1,16 @@
+institution,bank,url,time_zone,reason,workflow_run_number,workflow_run_id,date,replacement_institution
+fdic:57542,Toyota Financial Savings Bank,https://www.toyotabank.com/content/tmcc-tfsb/us/en/savings---cds.html,America/Los_Angeles,blocked,14,51750841064,2026-12-25,fdic:16450
+fdic:5296,Associated Bank,https://www.associatedbank.com/rate-center,America/Chicago,timeout,14,51750841064,2026-12-25,fdic:28834
+fdic:16068,Apple Bank,https://www.applebank.com/rates,America/New_York,captcha,14,51750841064,2026-12-25,fdic:57038
+fdic:26610,Bank of Hope,https://www.bankofhope.com/personal-banking/certificates-of-deposit,America/Los_Angeles,captcha,14,51750841064,2026-12-25,fdic:34742
+fdic:953,Bankers Trust Company,https://www.bankerstrust.com/personal/certificates-of-deposit/,America/Chicago,captcha,14,51750841064,2026-12-25,fdic:22953
+fdic:90183,Middlesex Savings Bank,https://www.middlesexbank.com/resources/reference/rates/deposit-account-interest-rates,America/New_York,captcha,14,51750841064,2026-12-25,fdic:16026
+fdic:19690,Northeast Bank,https://www.northeastbank.com/personal-cds-iras,America/New_York,captcha,14,51750841064,2026-12-25,fdic:20296
+fdic:1617,The Bank of Missouri,https://www.bankofmissouri.com/rates,America/Chicago,captcha,14,51750841064,2026-12-25,fdic:31945
+fdic:23622,Bristol County Savings Bank,https://www.bristolcountysavings.com/personal/banking/savings-products,America/New_York,captcha,14,51750841064,2026-12-25,fdic:17870
+fdic:698,Wayne Bank,https://wayne.bank/your-bank/rates,America/New_York,captcha,14,51750841064,2026-12-25,fdic:27811
+fdic:23992,Country Bank for Savings,https://www.countrybank.com/rates/,America/New_York,captcha,14,51750841064,2026-12-25,fdic:7514
+fdic:17658,Norway Savings Bank,https://www.norwaysavings.bank/rates/,America/New_York,captcha,14,51750841064,2026-12-25,fdic:23287
+fdic:34589,Atlantic Union Bank,https://www.atlanticunionbank.com/personal/rates,America/New_York,captcha,14,51750841064,2026-12-25,fdic:713
+fdic:28834,Columbia Bank,https://www.columbiabankonline.com/rates/certificates-of-deposit/nj,America/New_York,captcha,17,51755030526,2026-12-25,fdic:23296
+fdic:57038,Nicolet National Bank,https://www.nicoletbank.com/personal-banking/rates/cd-rates,America/Chicago,captcha,17,51755030526,2026-12-25,fdic:18297
