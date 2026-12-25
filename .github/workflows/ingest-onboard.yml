@@ -1,33 +1,64 @@
-# Plan step 8.6 (ADR-026, ADR-027): onboard one bank. One page through the scrape session (the
-# bank's overnight window applies), its snapshot in `raw`, one model call, one adapter_configs
-# row. Under the ADR-026 policy (plan 8.7) a proposal with no hold is confirmed by
-# automated_check and the next bank-rates run publishes it; otherwise one review row.
-# Outside the bank's window (22:00–06:00 bank-local) the job fails before writing anything and
-# the error names the bank-local time and the window in UTC. A block (robots, captcha, 401/403/
-# 429) or a missing page fails the job too.
 name: Ingest onboard
-
 on:
   workflow_dispatch:
     inputs:
       institution:
-        description: Institution id, fdic:N or ncua:N
+        description: Institution id, fdic:N or ncua:N, or batch for diagnostics
         required: true
         type: string
       url:
         description: Rates page URL (empty = the survey's rates_url)
         required: false
         type: string
-
 permissions:
   contents: read
-
 jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      banks: ${{ steps.queue.outputs.banks }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: queue
+        env:
+          INSTITUTION: ${{ inputs.institution }}
+          URL: ${{ inputs.url }}
+        run: |
+          python3 - <<'PY'
+          import csv, json, os, re
+          from datetime import datetime, timedelta, timezone
+          from zoneinfo import ZoneInfo
+          institution = os.environ['INSTITUTION']
+          if institution == 'batch':
+              with open('docs/runbooks/onboard-first-batch.csv', newline='', encoding='utf-8-sig') as f:
+                  rows = list(csv.DictReader(f))
+              ids = [r['institution'] for r in rows]
+              assert len(ids) == len(set(ids)) == 48, 'Expected 48 distinct new banks'
+              assert not set(ids) & {'fdic:27471', 'fdic:57803', 'fdic:58177'}, 'Existing banks excluded'
+              for r in rows:
+                  assert re.fullmatch(r'fdic:[0-9]+', r['institution']) and r['url'].startswith('https://'), r
+                  now = datetime.now(timezone.utc).astimezone(ZoneInfo(r['time_zone']))
+                  end = now + timedelta(minutes=15)
+                  assert all(t.hour >= 22 or t.hour < 6 for t in (now, end)), f"Outside window: {r['institution']} {now}"
+          else:
+              rows = [{'institution': institution, 'url': os.environ['URL'], 'time_zone': ''}]
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print('banks=' + json.dumps(rows, separators=(',', ':')), file=out)
+          print(f'Prepared {len(rows)} institution(s)')
+          PY
   onboard:
+    needs: prepare
+    name: Onboard ${{ matrix.bank.institution }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        bank: ${{ fromJSON(needs.prepare.outputs.banks) }}
     concurrency:
-      group: ingest-onboard-${{ inputs.institution }}
+      group: ingest-onboard-${{ matrix.bank.institution }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
@@ -48,11 +79,24 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           FA_SCRAPE_MAILBOX: ${{ secrets.FA_SCRAPE_MAILBOX }}
-      # Inputs go through env, never into the script text.
+      - name: Check bank-local window
+        env:
+          BANK_TIME_ZONE: ${{ matrix.bank.time_zone }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from datetime import datetime, timedelta, timezone
+          from zoneinfo import ZoneInfo
+          zone = os.environ['BANK_TIME_ZONE']
+          if zone:
+              now = datetime.now(timezone.utc).astimezone(ZoneInfo(zone))
+              end = now + timedelta(minutes=15)
+              assert all(t.hour >= 22 or t.hour < 6 for t in (now, end)), f'Outside window: {now}'
+          PY
       - run: pnpm ingest:onboard "$INSTITUTION" ${URL:+"$URL"}
         env:
-          INSTITUTION: ${{ inputs.institution }}
-          URL: ${{ inputs.url }}
+          INSTITUTION: ${{ matrix.bank.institution }}
+          URL: ${{ matrix.bank.url }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
