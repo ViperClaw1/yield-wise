@@ -1,5 +1,5 @@
-import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it } from 'vitest';
+import type { Create } from '../onboard/model';
 import { ONBOARD_MODEL, proposeAdapter, type ProposedProduct } from '../onboard/propose';
 import { asAdapterConfig, readConfig, type LdJsonConfig } from './config';
 
@@ -119,15 +119,14 @@ function reply(products: ProposedProduct[]) {
     },
     products,
   };
-  const create = (params: Anthropic.Beta.Messages.MessageCreateParamsNonStreaming) => {
-    const content = params.messages[0]?.content;
-    sent.push(typeof content === 'string' ? content : '');
+  const create: Create = (params) => {
+    sent.push(params.input);
     return Promise.resolve({
       model: ONBOARD_MODEL,
-      stop_reason: 'end_turn',
-      content: [{ type: 'text', text: JSON.stringify(answer) }],
-      usage: { input_tokens: 1, output_tokens: 1 },
-    } as unknown as Anthropic.Beta.Messages.BetaMessage);
+      status: 'completed',
+      output_text: JSON.stringify(answer),
+      usage: { total_input_tokens: 1, total_output_tokens: 1 },
+    });
   };
   return { create, sent };
 }

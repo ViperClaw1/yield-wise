@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import Anthropic from '@anthropic-ai/sdk';
+import { GoogleGenAI } from '@google/genai';
 import { databaseUrl, withClient } from '../../db';
 import { enqueueReview, withTransaction, type Sql } from '../../decisions';
 import { loadLocalEnv } from '../../env';
@@ -26,6 +26,7 @@ import { nationalOutliers } from './checks';
 import { sessionPdfFetch } from './fetch-pdf';
 import { windowHold } from './window';
 import { publicationHolds } from './policy';
+import { ONBOARD_MODEL } from './model';
 import { proposeAdapter, type Bank, type Proposal } from './propose';
 
 /**
@@ -69,8 +70,7 @@ async function main(argv: readonly string[], env: NodeJS.ProcessEnv): Promise<vo
   if (institutionId === undefined || !/^(fdic|ncua):\d+$/.test(institutionId)) {
     throw new Error('usage: ingest:onboard <fdic:N|ncua:N> [rates-url]');
   }
-  if ((env['ANTHROPIC_API_KEY']?.trim() ?? '') === '')
-    throw new Error('ANTHROPIC_API_KEY is missing');
+  if ((env['GEMINI_API_KEY']?.trim() ?? '') === '') throw new Error('GEMINI_API_KEY is missing');
   const bank = await bankOf(env, institutionId, url);
   const hold = windowHold(new Date().toISOString(), bank.timeZone);
   if (hold !== null) throw new Error(`onboard ${institutionId} ${hold}`);
@@ -112,10 +112,18 @@ async function main(argv: readonly string[], env: NodeJS.ProcessEnv): Promise<vo
     sha256: sha256Hex(page.body),
     bytes: page.body,
   });
-  const client = new Anthropic();
+  const client = new GoogleGenAI({});
   const html = new TextDecoder().decode(page.body);
   const proposal = await proposeAdapter({
-    create: (params) => client.beta.messages.create(params),
+    create: async (params) => {
+      const interaction = await client.interactions.create(params);
+      return {
+        model: interaction.model ?? ONBOARD_MODEL,
+        status: interaction.status,
+        output_text: interaction.output_text,
+        usage: interaction.usage,
+      };
+    },
     bank,
     html,
     fetchPdf: sessionPdfFetch(session, bank, sourceId),
