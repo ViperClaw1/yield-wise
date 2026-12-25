@@ -1,5 +1,3 @@
-fix/everbank-unstated-penalty
-
 # Plan step 8.6 (ADR-026, ADR-027): onboard one bank. One page through the scrape session (the
 # bank's overnight window applies), its snapshot in `raw`, one model call, one adapter_configs
 # row. Under the ADR-026 policy (plan 8.7) a proposal with no hold is confirmed by
