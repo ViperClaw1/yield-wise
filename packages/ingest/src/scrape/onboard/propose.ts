@@ -10,7 +10,7 @@ import {
 } from '../banks/config';
 import { ldJsonTexts } from '../banks/ld-json';
 import { apyRateFailures } from './checks';
-import { answerOf, askModel, usageOf, type Create } from './model';
+import { answerOf, askModel, modelOf, usageOf, type Create } from './model';
 import { PROMPT_VERSION, RECHECK_SCHEMA, RECHECK_SYSTEM, SCHEMA, SYSTEM } from './prompts';
 import { proposePdf, type PdfAnswer } from './pdf-propose';
 
@@ -244,7 +244,7 @@ export async function proposeAdapter(input: {
   const recheck = answerOf(messages[1]) as { supported: boolean; products: ProposedProduct[] };
   const twin = sameProducts(answer, recheck) ? [] : ['second_extraction_differs'];
   const base = {
-    model: messages[0].model,
+    model: modelOf(messages[0]),
     promptVersion: PROMPT_VERSION,
     products: answer.products,
   };

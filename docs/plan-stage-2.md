@@ -252,6 +252,8 @@ Discovery: от `WEBADDR` (итоговый хост после редирект
 
 Код 2026-11-26 (ADR-027: Anthropic SDK 1.8.0, `claude-opus-5-5`): `scrape/onboard/propose.ts` — модель по снимку предлагает конфиг `html_table` и продукты с цитатами; проверки «цитата — подстрока снимка» и «конфиг воспроизводит продукты модели». Таблица `adapter_configs` (миграция `20261126150000_adapter_configs.sql`): `proposed` → `active` при `pnpm ingest:approve` строки `adapter_proposal:<id>`, прежний активный — `retired`. `bank-rates` подхватывает активные конфиги из базы; конфиг из базы проверяется по форме и при ошибке пропускается. Запуск: `pnpm ingest:onboard <fdic:N> [url]` или workflow `ingest-onboard.yml` (URL по умолчанию — `rates_url` из замера). Discovery по `sitemap.xml` и типовым путям пока нет: URL — из замера или вручную. Минуты человека: `pnpm ingest:approve <id> --minutes N` пишет `review_queue.review_minutes` вместе с решением (миграция `20261126170000_review_minutes.sql`). Ждёт: секрет `ANTHROPIC_API_KEY`, первые банки.
 
+Код 2026-12-25 (ADR-027 amendment): онбординг вызывает Gemini через `@google/genai` 3.9.0, модель `gemini-4-carbon`, ключ `GEMINI_API_KEY`. Ночной `bank-rates` по-прежнему без модели.
+
 Готово, когда: 8 банков из vetting подключены через конвейер; на каждый — запись времени человека.
 
 ### 8.7 Автопроверки и политика публикации (1 неделя)

@@ -1,8 +1,7 @@
-import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it } from 'vitest';
 import type { ScrapeClient } from '../session';
 import { sessionPdfFetch } from './fetch-pdf';
-import { ONBOARD_MODEL } from './model';
+import { ONBOARD_MODEL, type Create } from './model';
 import type { PdfAnswer } from './pdf-propose';
 import { proposeAdapter, type Bank, type PdfFetch, type ProposedProduct } from './propose';
 
@@ -104,18 +103,19 @@ function model(pdf: PdfAnswer = PDF_ANSWER) {
   const reply = (answer: unknown) =>
     Promise.resolve({
       model: ONBOARD_MODEL,
-      stop_reason: 'end_turn',
-      content: [{ type: 'text', text: JSON.stringify(answer) }],
-      usage: { input_tokens: 1000, output_tokens: 200 },
-    } as unknown as Anthropic.Beta.Messages.BetaMessage);
-  return (params: Anthropic.Beta.Messages.MessageCreateParamsNonStreaming) => {
-    const system = typeof params.system === 'string' ? params.system : '';
+      status: 'completed',
+      output_text: JSON.stringify(answer),
+      usage: { total_input_tokens: 1000, total_output_tokens: 200 },
+    });
+  const create: Create = (params) => {
+    const system = params.system_instruction;
     if (system.includes('Truth in Savings disclosure for certificates of deposit, for a'))
       return reply(pdf);
     if (system.includes('Truth in Savings disclosure')) return reply(recheckOf(pdf));
     if (system.includes('Propose a configuration')) return reply(PAGE_ANSWER);
     return reply({ supported: true, reason: '', products: PRODUCTS });
   };
+  return create;
 }
 
 const pdfAt =
