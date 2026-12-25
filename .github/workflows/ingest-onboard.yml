@@ -39,14 +39,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Check secrets
         run: |
-          for n in SUPABASE_DB_URL SUPABASE_URL SUPABASE_SECRET_KEY ANTHROPIC_API_KEY FA_SCRAPE_MAILBOX; do
+          for n in SUPABASE_DB_URL SUPABASE_URL SUPABASE_SECRET_KEY GEMINI_API_KEY FA_SCRAPE_MAILBOX; do
             if [ -z "${!n}" ]; then echo "::error::Actions secret $n is not set"; exit 1; fi
           done
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           FA_SCRAPE_MAILBOX: ${{ secrets.FA_SCRAPE_MAILBOX }}
       # Inputs go through env, never into the script text.
       - run: pnpm ingest:onboard "$INSTITUTION" ${URL:+"$URL"}
@@ -56,5 +56,5 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           FA_SCRAPE_MAILBOX: ${{ secrets.FA_SCRAPE_MAILBOX }}

@@ -1,7 +1,7 @@
-import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it } from 'vitest';
 import { SALLIE_CONFIG } from '../banks/configs';
 import { SYSTEM } from './prompts';
+import type { Create, InteractionParams, Message } from './model';
 import { cleanHtml, ONBOARD_MODEL, proposeAdapter, type ProposedProduct } from './propose';
 
 const PAGE = `<html><head><script>var x = 1;</script></head><body>
@@ -52,16 +52,16 @@ const PRODUCTS: ProposedProduct[] = [
   },
 ];
 
-function reply(answer: unknown, stop: Anthropic.Beta.Messages.BetaStopReason = 'end_turn') {
-  const sent: Anthropic.Beta.Messages.MessageCreateParamsNonStreaming[] = [];
-  const create = (params: Anthropic.Beta.Messages.MessageCreateParamsNonStreaming) => {
+function reply(answer: unknown, status: Message['status'] = 'completed') {
+  const sent: InteractionParams[] = [];
+  const create: Create = (params) => {
     sent.push(params);
     return Promise.resolve({
       model: ONBOARD_MODEL,
-      stop_reason: stop,
-      content: [{ type: 'text', text: JSON.stringify(answer) }],
-      usage: { input_tokens: 1200, output_tokens: 300 },
-    } as unknown as Anthropic.Beta.Messages.BetaMessage);
+      status,
+      output_text: JSON.stringify(answer),
+      usage: { total_input_tokens: 1200, total_output_tokens: 300 },
+    });
   };
   return { create, sent };
 }
@@ -81,7 +81,7 @@ describe('proposeAdapter', () => {
     expect(proposal.config).toMatchObject({ kind: 'html_table', institutionId: 'fdic:58177' });
     expect(proposal.usage).toEqual({ inputTokens: 2400, outputTokens: 600 });
     expect(sent).toHaveLength(2);
-    expect(sent[0]?.model).toBe('claude-opus-5-5');
+    expect(sent[0]?.model).toBe('gemini-4-carbon');
   });
 
   it('holds a proposal whose second extraction lists other products', async () => {
@@ -145,7 +145,7 @@ describe('proposeAdapter', () => {
   });
 
   it('stops on a refusal instead of reading an empty answer', async () => {
-    const { create } = reply(answer(PRODUCTS), 'refusal');
+    const { create } = reply(answer(PRODUCTS), 'failed');
     await expect(proposeAdapter({ create, bank, html: PAGE })).rejects.toThrow('refused');
   });
 
