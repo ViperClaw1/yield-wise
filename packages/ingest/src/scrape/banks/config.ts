@@ -4,7 +4,7 @@ import { classifyTableRow } from '../../banks/table-rules';
 import type { HtmlOffer } from './offer';
 import { ldJsonTexts, ldRows } from './ld-json';
 import { FACTS } from './config-check';
-import { flat, re } from './pattern';
+import { flat, isoDateFromPage, re } from './pattern';
 
 export { asAdapterConfig } from './config-check';
 import { htmlOfferToProduct, UNSTATED_ELIGIBILITY, type BankExtract } from './normalize';
@@ -110,8 +110,8 @@ function readFacts(config: AdapterConfig, text: string, pdf: string | null): Fac
   if (mismatches.length > 0 || minDollars === undefined) {
     return { facts: null, mismatches };
   }
-  const [month, day, year] = [date[1] ?? '', date[2] ?? '', date[3] ?? ''];
-  const asOf = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  const asOf = isoDateFromPage(date[1] ?? '', date[2] ?? '', date[3] ?? '');
+  if (asOf === null) return { facts: null, mismatches };
   return { facts: { asOf, minDollars, compounding: compounding ?? null, penalties }, mismatches };
 }
 

@@ -95,6 +95,18 @@ describe('proposeAdapter', () => {
     expect(proposal.failures).toEqual(['second_extraction_differs']);
   });
 
+  it('accepts a minimum written with a thousands comma in the quote', async () => {
+    const [first, second] = PRODUCTS;
+    if (first === undefined || second === undefined) throw new Error('fixture');
+    const products = [
+      { ...first, minDollars: '2500', minQuote: 'minimum deposit and balance is $2,500' },
+      { ...second, minDollars: '2500', minQuote: 'minimum deposit and balance is $2,500' },
+    ];
+    const { create } = reply(answer(products));
+    const proposal = await proposeAdapter({ create, bank, html: PAGE });
+    expect(proposal.failures).toEqual([]);
+  });
+
   it('holds a value its own quote does not contain', async () => {
     const [first, second] = PRODUCTS;
     if (first === undefined || second === undefined) throw new Error('fixture');

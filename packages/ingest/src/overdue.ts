@@ -26,19 +26,28 @@ export async function mentionOverdue(
     comment: (issueNumber: number, body: string) => Promise<void>;
     log: (line: string) => void;
   },
-): Promise<void> {
+): Promise<boolean> {
   const open = await sql.query(`select id from review_queue where status = 'open'`);
   const overdue = await listOverdue(sql, input.cutoffIso);
   input.log(formatQueueCounts(open.rows.length, overdue.length));
+  let failed = false;
   for (const row of overdue) {
     const issueNumber = row.issue_url === null ? null : issueNumberFromUrl(row.issue_url);
     if (issueNumber === null) {
       input.log(formatNoIssue(row.id));
       continue;
     }
-    await input.comment(issueNumber, overdueComment(row.id));
-    input.log(formatOverdue(row.id));
+    try {
+      await input.comment(issueNumber, overdueComment(row.id));
+      input.log(formatOverdue(row.id));
+    } catch (error) {
+      failed = true;
+      const message = error instanceof Error ? error.message : '';
+      const status = /failed: (\d+)\b/.exec(message)?.[1] ?? 'none';
+      input.log(`overdue ${String(row.id)} comment_failed ${status}`);
+    }
   }
+  return failed;
 }
 
 /** Silence, open dispatch failures, live repo URL, and cron.job. True means exit 1. */
@@ -73,7 +82,7 @@ if (isDirect()) {
     process.exitCode = 1;
   } else {
     withClient(databaseUrl(process.env), async (sql) => {
-      await mentionOverdue(sql, {
+      const commentsFailed = await mentionOverdue(sql, {
         cutoffIso: cutoffIso(Date.now()),
         comment: (issueNumber, body) => commentOnIssue(fetch, { token, issueNumber, body }),
         log: (line) => {
@@ -87,7 +96,7 @@ if (isDirect()) {
           process.stdout.write(`${line}\n`);
         },
       });
-      if (unhealthy) process.exitCode = 1;
+      if (commentsFailed || unhealthy) process.exitCode = 1;
     }).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : 'review overdue failed';
       process.stderr.write(`${message}\n`);

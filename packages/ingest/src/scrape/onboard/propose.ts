@@ -116,13 +116,21 @@ function modelKey(p: ProposedProduct): string {
   }
 }
 
+/** Dollar amounts match with or without the thousands comma the page printed. */
+function amountInQuote(quote: string, amount: string): boolean {
+  if (quote.includes(amount)) return true;
+  const digits = amount.replaceAll(/[$,]/g, '');
+  if (!/^\d+$/.test(digits)) return false;
+  return new RegExp(`(?<!\\d)${digits}(?!\\d)`).test(quote.replaceAll(',', ''));
+}
+
 /** ADR-026 check 2: each value is written in its own quote; a fact left to the PDF has none. */
 function valueInQuote(p: ProposedProduct): boolean {
   const days = new RegExp(`(?<!\\d)${String(p.penaltyDays)}(?!\\d)`);
   return (
     p.apyQuote.includes(p.apyPercent) &&
     (p.penaltyQuote === '' || days.test(p.penaltyQuote)) &&
-    (p.minQuote === '' || p.minQuote.includes(p.minDollars)) &&
+    (p.minQuote === '' || amountInQuote(p.minQuote, p.minDollars)) &&
     (p.ratePercent === '' || p.rateQuote.includes(p.ratePercent))
   );
 }

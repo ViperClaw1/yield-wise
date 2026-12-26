@@ -273,6 +273,30 @@ describe('overdue signal', () => {
     expect(lines.join('\n')).not.toContain('http');
     expect(comments).toEqual([]);
   });
+
+  it('logs a failed overdue comment and still finishes the list', async () => {
+    const lines: string[] = [];
+    const sql = scripted((text) => {
+      if (text.includes('issue_url')) {
+        return [
+          { id: 5, issue_url: 'https://github.com/ViperClaw1/fin-aggr-review/issues/21' },
+          { id: 6, issue_url: 'https://github.com/ViperClaw1/fin-aggr-review/issues/24' },
+        ];
+      }
+      return [{ id: 5 }, { id: 6 }];
+    });
+    await mentionOverdue(sql, {
+      cutoffIso: '2026-11-01T00:00:00.000Z',
+      comment: (issue) =>
+        issue === 21 ? Promise.reject(new Error('GitHub issue failed: 404')) : Promise.resolve(),
+      log: (line) => lines.push(line),
+    });
+    expect(lines).toEqual([
+      'open 2\noverdue 2',
+      'overdue 5 comment_failed 404',
+      'overdue #6 mentioned',
+    ]);
+  });
 });
 
 describe('public workflow', () => {
