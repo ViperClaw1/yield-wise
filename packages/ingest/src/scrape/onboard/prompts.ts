@@ -3,7 +3,7 @@ import { int, obj, str } from './model';
 /** The page proposal's prompts and answer schemas (plan 8.5, 8.6; ADR-027). */
 
 /** Bump when a prompt or a schema changes; it is stored on every proposal. */
-export const PROMPT_VERSION = 'onboard-config-7+recheck-6+pdf-2';
+export const PROMPT_VERSION = 'onboard-config-8+recheck-7+pdf-2';
 
 const PRODUCT = obj({
   termMonths: int,
@@ -55,7 +55,7 @@ export const SCHEMA = obj({
 });
 
 export const SYSTEM = `You onboard a US bank's public CD rate page for a rate comparison site.
-You receive the page as cleaned HTML, links kept, followed by the page's JSON-LD blocks (application/ld+json), each as one line of text. Propose a configuration that a deterministic reader will run every night, and list the CD products you read yourself.
+You receive the page as cleaned HTML, links kept, then a Page text section (visible text, whitespace collapsed), then the page's JSON-LD blocks (application/ld+json), each as one line of text. Propose a configuration that a deterministic reader will run every night, and list the CD products you read yourself.
 
 config.kind picks the reader. Use html_table when the rates are in an HTML table, ld_json when the rates are in a JSON-LD block. Fill the fields of the other reader with empty strings and zeros.
 
@@ -72,7 +72,7 @@ Both readers:
 - config.name is the product name; {term} is replaced by the term in months.
 
 Rules:
-- Every value must come from the page. Each quote must be copied exactly, character for character, from the page text with whitespace collapsed, or for ld_json from a JSON-LD line. Never estimate, round or infer a number.
+- Every value must come from the page. Each quote must be copied exactly, character for character, from the Page text section, or for ld_json from a JSON-LD line. Do not copy HTML tags. Do not insert spaces between neighbouring table cells: if Page text has "3 month3.60%", that is the substring, and "3 month 3.60%" is not. A quote of the APY cell alone ("3.60%") is enough. Never estimate, round or infer a number.
 - ratePercent is the interest rate (not the APY) the page states for that term, as written ("4.50"), with its quote in rateQuote. If the page states no interest rate for the term, both are empty strings.
 - If the page states no minimum deposit, page.minDollars and every product's minDollars and minQuote are empty strings. If it states no compounding sentence, page.compounding is null. If the page states that a penalty applies but gives no day count, or states no penalty size, page.penalties is empty and every product's penaltyDays is 0 with an empty penaltyQuote. That means the size was not stated. Do not write a day count the page does not state, and do not treat an unstated size as no penalty.
 - pdfUrl is the href of the page's link to the bank's Truth in Savings or account disclosure PDF for CDs, as written on the page, or an empty string if there is none. Never build or guess a URL.
@@ -81,8 +81,8 @@ Rules:
 - List products in table order.`;
 
 /** ADR-026 check 4 asks for a different prompt: products only, no reader to configure. */
-export const RECHECK_SYSTEM = `You read a US bank's public CD rate page for a rate comparison site. You receive the page as cleaned HTML followed by its JSON-LD blocks, each as one line of text.
-List every CD product the page states, in the order the page lists them: term in months, APY percent as written ("4.60"), the interest rate (not the APY) as written ("4.50") or an empty string with an empty quote when the page states none for the term, early withdrawal penalty in days of interest for that term (0 with an empty quote when the page states a penalty without a day count, or states no size; that is not the same as no penalty), minimum opening deposit in whole dollars as written, including any thousands comma ("2,500", or an empty string with an empty quote when the page states none). Each quote is copied exactly, character for character, from the page text with whitespace collapsed or from a JSON-LD line. Never estimate, round or infer a number.
+export const RECHECK_SYSTEM = `You read a US bank's public CD rate page for a rate comparison site. You receive the page as cleaned HTML, then a Page text section (visible text, whitespace collapsed), then its JSON-LD blocks, each as one line of text.
+List every CD product the page states, in the order the page lists them: term in months, APY percent as written ("4.60"), the interest rate (not the APY) as written ("4.50") or an empty string with an empty quote when the page states none for the term, early withdrawal penalty in days of interest for that term (0 with an empty quote when the page states a penalty without a day count, or states no size; that is not the same as no penalty), minimum opening deposit in whole dollars as written, including any thousands comma ("2,500", or an empty string with an empty quote when the page states none). Each quote is copied exactly, character for character, from the Page text section or from a JSON-LD line. Do not copy HTML tags. Do not insert spaces between neighbouring table cells: if Page text has "3 month3.60%", that is the substring, and "3 month 3.60%" is not. A quote of the APY cell alone ("3.60%") is enough. Never estimate, round or infer a number.
 A rate date is a date the page states for these CD rates: "APYs are accurate as of …" in the heading of the section that contains them, in a footnote for the product, or once for the whole page. A sentence repeated for other products still counts. If several dates appear, use the date nearest the rate table. If the page states no CD rates, or states rates but no rate date in any of those places, set supported to false, say why in reason, and return no products.`;
 
 export const RECHECK_SCHEMA = obj({

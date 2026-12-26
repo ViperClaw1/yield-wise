@@ -9,6 +9,7 @@ import {
   type LdJsonConfig,
 } from '../banks/config';
 import { ldJsonTexts } from '../banks/ld-json';
+import { flat } from '../banks/pattern';
 import { apyRateFailures } from './checks';
 import { answerOf, askModel, modelOf, usageOf, type Create } from './model';
 import { PROMPT_VERSION, RECHECK_SCHEMA, RECHECK_SYSTEM, SCHEMA, SYSTEM } from './prompts';
@@ -102,6 +103,17 @@ export function cleanHtml(html: string): string {
     element.attribs = href === undefined ? {} : { href };
   });
   return (page('body').html() ?? '').replace(/\s+/g, ' ');
+}
+
+/**
+ * Visible page text with whitespace collapsed: the string quotes are copied from.
+ * Scripts are removed so the model is not sent the bundle; `configText` still searches
+ * `body` text, which contains this visible text as a substring when the quote is on the page.
+ */
+export function pageText(html: string): string {
+  const page = cheerio.load(html);
+  page('script, style, noscript, svg, template, iframe').remove();
+  return flat(page('body').text());
 }
 
 /** term|rate|penalty days|cents, from the model's strings through the contract parsers. */
@@ -243,7 +255,7 @@ export async function proposeAdapter(input: {
 }): Promise<Proposal> {
   const ld = ldJsonTexts(input.html);
   const blocks = ld.length === 0 ? '' : `\n\nJSON-LD:\n${ld.join('\n')}`;
-  const content = `Bank: ${input.bank.bankName}\nURL: ${input.bank.url}\n\n${cleanHtml(input.html)}${blocks}`;
+  const content = `Bank: ${input.bank.bankName}\nURL: ${input.bank.url}\n\n${cleanHtml(input.html)}\n\nPage text:\n${pageText(input.html)}${blocks}`;
   const messages = await Promise.all([
     askModel(input.create, { system: SYSTEM, schema: SCHEMA, content }),
     askModel(input.create, { system: RECHECK_SYSTEM, schema: RECHECK_SCHEMA, content }),

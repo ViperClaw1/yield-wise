@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { SALLIE_CONFIG } from '../banks/configs';
 import { SYSTEM } from './prompts';
 import type { Create, InteractionParams, Message } from './model';
-import { cleanHtml, ONBOARD_MODEL, proposeAdapter, type ProposedProduct } from './propose';
+import {
+  cleanHtml,
+  ONBOARD_MODEL,
+  pageText,
+  proposeAdapter,
+  type ProposedProduct,
+} from './propose';
 
 const PAGE = `<html><head><script>var x = 1;</script></head><body>
 <table class="rates"><caption>Certificate of Deposit (CD) rates table showing terms and APYs.</caption>
@@ -83,6 +89,8 @@ describe('proposeAdapter', () => {
     expect(sent).toHaveLength(2);
     expect(sent[0]?.model).toBe(ONBOARD_MODEL);
     expect(ONBOARD_MODEL).toBe('gemini-helium');
+    expect(sent[0]?.input).toContain('Page text:');
+    expect(sent[0]?.input).toContain(pageText(PAGE));
   });
 
   it('holds a proposal whose second extraction lists other products', async () => {
@@ -155,6 +163,7 @@ describe('proposeAdapter', () => {
     const proposal = await proposeAdapter({ create, bank, html: PAGE });
     expect(proposal.failures).toEqual([`unsupported:${reason}`]);
     expect(SYSTEM).toContain('APYs are accurate as of');
+    expect(SYSTEM).toContain('Do not insert spaces between neighbouring table cells');
   });
 
   it('stops on a refusal instead of reading an empty answer', async () => {
@@ -167,5 +176,12 @@ describe('proposeAdapter', () => {
     expect(html).not.toContain('var x');
     expect(html).not.toContain('class=');
     expect(html).toContain('<caption>Certificate of Deposit');
+  });
+
+  it('keeps adjacent table cells contiguous in page text', () => {
+    const html =
+      '<html><body><table><tr><td>3 month</td><td><span>3.60</span>%</td></tr></table></body></html>';
+    expect(pageText(html)).toBe('3 month3.60%');
+    expect(pageText(html).includes('3 month 3.60%')).toBe(false);
   });
 });
