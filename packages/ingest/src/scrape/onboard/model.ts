@@ -1,6 +1,6 @@
 /** Shared by the page and the PDF proposals (ADR-027): one model, structured output. */
 
-export const ONBOARD_MODEL = 'gemini-4-carbon';
+export const ONBOARD_MODEL = 'gemini-helium';
 
 /** Interactions API request the onboard wrapper sends. Tests mock this shape. */
 export interface InteractionParams {

@@ -81,7 +81,8 @@ describe('proposeAdapter', () => {
     expect(proposal.config).toMatchObject({ kind: 'html_table', institutionId: 'fdic:58177' });
     expect(proposal.usage).toEqual({ inputTokens: 2400, outputTokens: 600 });
     expect(sent).toHaveLength(2);
-    expect(sent[0]?.model).toBe('gemini-4-carbon');
+    expect(sent[0]?.model).toBe(ONBOARD_MODEL);
+    expect(ONBOARD_MODEL).toBe('gemini-helium');
   });
 
   it('holds a proposal whose second extraction lists other products', async () => {

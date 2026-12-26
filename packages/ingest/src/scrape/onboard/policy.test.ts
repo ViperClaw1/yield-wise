@@ -88,7 +88,7 @@ function fakeSql(approved: number, national = [NATIONAL_12]): { sql: Sql; texts:
 }
 
 const proposal: Proposal = {
-  model: 'gemini-4-carbon',
+  model: 'gemini-helium',
   promptVersion: 'test',
   config: SALLIE_CONFIG,
   products: [],

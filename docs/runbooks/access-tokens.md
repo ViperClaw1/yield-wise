@@ -22,9 +22,9 @@ Checked 2026-12-26 (Yerevan). Tokens are never printed. Scheduler details stay i
 
 `403` on dispatch means the Vault PAT `fa-dispatch` can see the repository and is refused Actions write. The workflow file name and the live function URL are already `yield-wise`.
 
-## Gemini (`gemini-4-carbon`)
+## Gemini
 
-Google does not publish a fixed RPM / TPM / RPD table for this model. The live numbers are on the project's AI Studio rate-limit page. Official docs: [Rate limits](https://ai.google.dev/gemini-api/docs/rate-limits). Carbon is not a Free Tier model: a key from a project without billing returns `429` and `limit: 0 input tokens per minute on Free Tier`.
+The onboard model is `gemini-helium` (ADR-027, 2026-12-26). `gemini-4-carbon` and `gemini-4-neon` are paid-tier only: a key without billing returns `429` and `limit: 0 input tokens per minute on Free Tier`. Helium input and output are free of charge on that tier. Live RPM, TPM and RPD are on the project's AI Studio rate-limit page. Official docs: [Pricing](https://ai.google.dev/gemini-api/docs/pricing), [Rate limits](https://ai.google.dev/gemini-api/docs/rate-limits).
 
 The onboard workflow reads `GEMINI_API_KEY` only. `ANTHROPIC_API_KEY` is unused.
 
