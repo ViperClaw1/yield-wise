@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import type { Rule } from '@fa/contracts';
+import { IsoDate, type Rule } from '@fa/contracts';
 import { classifyTableRow } from '../../banks/table-rules';
 import type { HtmlOffer } from './offer';
 import { ldJsonTexts, ldRows } from './ld-json';
@@ -89,17 +89,16 @@ const KEYS: Record<(typeof FACTS)[number], (facts: SourceFacts) => string | unde
       : f.penalties.map((b) => `${String(b.maxTermMonths)}:${String(b.days)}`).join(','),
 };
 
-interface Facts {
-  facts: PageFacts | null;
-  /** ADR-028 check 6: facts the page and the PDF both state with different values. */
-  mismatches: string[];
-}
+type Facts = { facts: PageFacts } | { reason: string; mismatches?: string[] };
 
 function readFacts(config: AdapterConfig, text: string, pdf: string | null): Facts {
-  const date = re(config.page.asOf).exec(text);
+  const [, month = '', day = '', year = ''] = re(config.page.asOf).exec(text) ?? [];
+  const asOf = IsoDate.safeParse(`${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`);
+  if (!asOf.success) return { reason: 'invalid_as_of' };
   const page = readSource(config.page, text);
+  if (page === null) return { reason: 'page_facts_missing' };
   const doc = readSource(config.pdf, pdf);
-  if (date === null || page === null || doc === null) return { facts: null, mismatches: [] };
+  if (doc === null) return { reason: 'pdf_facts_missing' };
   const mismatches = FACTS.filter((fact) => {
     const [a, b] = [KEYS[fact](page), KEYS[fact](doc)];
     return a !== undefined && b !== undefined && a !== b;
@@ -107,12 +106,11 @@ function readFacts(config: AdapterConfig, text: string, pdf: string | null): Fac
   const merged = { ...doc, ...page };
   const { minDollars, compounding } = merged;
   const penalties = statedBands(page.penalties, doc.penalties);
-  if (mismatches.length > 0 || minDollars === undefined) {
-    return { facts: null, mismatches };
-  }
-  const [month, day, year] = [date[1] ?? '', date[2] ?? '', date[3] ?? ''];
-  const asOf = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-  return { facts: { asOf, minDollars, compounding: compounding ?? null, penalties }, mismatches };
+  if (mismatches.length > 0) return { reason: mismatches.join(' '), mismatches };
+  if (minDollars === undefined) return { reason: 'minimum_missing' };
+  return {
+    facts: { asOf: asOf.data, minDollars, compounding: compounding ?? null, penalties },
+  };
 }
 
 /** Page bands win when the page states a day count. An empty list means the size was not stated. */
@@ -133,7 +131,8 @@ export function configText(config: AdapterConfig, html: string): string {
 
 /** ADR-028 check 6 for a review row: empty when the page and the PDF agree. */
 export function pdfMismatches(config: AdapterConfig, html: string, pdf: string | null): string[] {
-  return readFacts(config, configText(config, html), pdf).mismatches;
+  const result = readFacts(config, configText(config, html), pdf);
+  return 'reason' in result ? (result.mismatches ?? []) : [];
 }
 
 /** Term text and APY text of one offer, before facts are joined. */
@@ -172,14 +171,37 @@ function tableRows(config: HtmlTableConfig, html: string): OfferRow[] {
   const page = cheerio.load(html);
   return page('table')
     .filter((_, table) => tableMatches(page, table, config.caption))
-    .find('tr')
     .toArray()
-    .map((row) => {
-      const cells = page(row).find('th, td');
-      return {
-        termText: flat(page(cells[config.columns.term]).text()),
-        apyText: flat(page(cells[config.columns.apy]).text()),
-      };
+    .flatMap((table) => {
+      const rows = page(table).find('tr');
+      const headers = rows
+        .first()
+        .children('th, td')
+        .toArray()
+        .map((cell) => {
+          const heading = page(cell).clone();
+          heading.find('sup').remove();
+          return flat(heading.text());
+        });
+      const apyHeaders = headers.flatMap((header, i) =>
+        /^(?:APY|annual percentage yield)\b/i.test(header) ? [i] : [],
+      );
+      const term = headers.findIndex((header) => /^(?:CD )?terms?\b/i.test(header));
+      const termColumn = term < 0 ? config.columns.term : term;
+      const apyColumn = apyHeaders[0] ?? config.columns.apy;
+      if (
+        apyHeaders.length > 1 ||
+        termColumn === apyColumn ||
+        /^(?:interest|nominal)\s+rate\b/i.test(headers[apyColumn] ?? '')
+      )
+        return [];
+      return rows.toArray().map((row) => {
+        const cells = page(row).children('th, td');
+        return {
+          termText: flat(page(cells[termColumn]).text()),
+          apyText: flat(page(cells[apyColumn]).text()),
+        };
+      });
     });
 }
 
@@ -188,8 +210,11 @@ export function extractOffers(
   html: string,
   pdf: string | null = null,
 ): HtmlOffer[] {
-  const { facts } = readFacts(config, configText(config, html), pdf);
-  if (facts === null) return [];
+  const result = readFacts(config, configText(config, html), pdf);
+  return 'facts' in result ? offersWithFacts(config, html, result.facts) : [];
+}
+
+function offersWithFacts(config: AdapterConfig, html: string, facts: PageFacts): HtmlOffer[] {
   const apy = re(config.apy);
   const rows = config.kind === 'ld_json' ? ldRows(config.ld, html) : tableRows(config, html);
   return rows.flatMap((row) => {
@@ -236,10 +261,12 @@ export function readConfig(
   pdf: string | null = null,
 ): BankExtract {
   const text = configText(config, html);
-  const mismatches = readFacts(config, text, pdf).mismatches;
+  const result = readFacts(config, text, pdf);
+  if ('reason' in result) return { blocked: result.reason, products: [], extra: [] };
+  const offers = offersWithFacts(config, html, result.facts);
+  if (offers.length === 0) return { blocked: 'rates_missing', products: [], extra: [] };
   return {
-    ...(mismatches.length === 0 ? {} : { blocked: mismatches.join(' ') }),
-    products: extractOffers(config, html, pdf).map((offer) =>
+    products: offers.map((offer) =>
       htmlOfferToProduct({
         offer,
         institutionId: config.institutionId,

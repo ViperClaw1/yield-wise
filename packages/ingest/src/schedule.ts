@@ -1,3 +1,4 @@
+import { BANK_RATES_CRON } from './bank-rate-slots';
 import { onceOnNetworkError } from './network';
 import { markSourceManualFromEnv } from './postgres/sources';
 import { isBankSourceId } from './scrape/rules';
@@ -42,9 +43,8 @@ export function scheduleLabel(cron: ScheduleEntry['cron']): string {
 /**
  * Cadence table from plan step 5.
  * Minutes are 17, 37, or 47. GitHub drops and delays a minute-0 cron under load.
- * Bank rates attempt at :17 and :47, hours 04–12 UTC: `overnightUtcHours` of the pilot
- * banks' zone (America/Denver, MST 05–13Z and MDT 04–12Z). The once-per-night guard
- * still allows one request per bank. amex-cd-page runs at the end of that job.
+ * Bank rates attempt at :17 and :47 across the supported US overnight hours.
+ * Each bank is gated by its own window. amex-cd-page runs at the end of that job.
  */
 export const SCHEDULE: readonly ScheduleEntry[] = [
   {
@@ -74,7 +74,7 @@ export const SCHEDULE: readonly ScheduleEntry[] = [
   {
     id: 'bank-rates',
     cadence: 'bank-rates',
-    cron: ['17 4-12 * * *', '47 4-12 * * *'],
+    cron: BANK_RATES_CRON,
     workflow: 'ingest-bank-rates.yml',
     timeoutMinutes: 120,
   },
@@ -144,7 +144,7 @@ export const SCHEDULE: readonly ScheduleEntry[] = [
   {
     id: 'amex-cd-page',
     cadence: 'weekly-window',
-    cron: ['17 4-12 * * *', '47 4-12 * * *'],
+    cron: BANK_RATES_CRON,
     workflow: 'ingest-bank-rates.yml',
     timeoutMinutes: 120,
     ready: true,

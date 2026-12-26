@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Sql } from '../decisions';
 import { readAlly } from '../scrape/banks/57803';
 import {
@@ -49,6 +49,25 @@ describe('bank product publish', () => {
     expect(texts.some((text) => text.includes("status = 'superseded'"))).toBe(true);
     expect(texts.some((text) => text.includes('v.is_mock = false'))).toBe(true);
     expect(texts.at(-1)).toContain('commit');
+  });
+
+  it('copies the previous provenance and tiers for a held offer', async () => {
+    const { sql } = memorySql();
+    const query = vi.spyOn(sql, 'query');
+    const heldId = 'fdic:57803:previous';
+    await commitBankProducts(sql, {
+      institutionId: 'fdic:57803',
+      publish: [product],
+      heldIds: [heldId],
+      queue: null,
+    });
+    const copy = query.mock.calls.filter(([text]) => text.includes('p.id = any($3::text[])'));
+    expect(copy.map(([, params]) => params)).toEqual([
+      [17, 'fdic:57803', [heldId]],
+      [17, 'fdic:57803', [heldId]],
+    ]);
+    expect(copy[0]?.[0]).toContain('p.relationship_rate, p.provenance');
+    expect(copy[1]?.[0]).toContain('t.min_balance, t.max_balance, t.apy');
   });
 
   it('takes the domain lock before it creates a version or copies other banks', async () => {

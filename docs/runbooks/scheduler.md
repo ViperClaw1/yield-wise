@@ -29,7 +29,7 @@ limit 50;
 `status = 'failed'` with `github_dispatch_token is not in vault` or `review_repo_token is not in vault`
 means the Vault secret is missing (step 5).
 
-`dispatch-bank-rates` runs `5,35 4-12 * * *` and calls `dispatch_bank_rates('ingest-bank-rates.yml')`.
+`dispatch-bank-rates` runs `5,35 2-15 * * *` after applying `20261224090000_bank_rates_cohort_slots.sql` and calls `dispatch_bank_rates('ingest-bank-rates.yml')`.
 It succeeds without a `dispatch_log` row when the Denver window is closed or a bank was already
 requested this window (expected after the first good run of the night). Check:
 
@@ -166,8 +166,10 @@ order by jobname;
 ```
 
 The function body must contain `repos/ViperClaw1/yield-wise/`. Nine `dispatch-*` jobs, all `active = true`.
-Schedules: `dispatch-bank-rates` `5,35 3-16 * * *`, `dispatch-survey` `49 6,9 * * *`, and the seven
-jobs from the first scheduler migration.
+Schedules after the cohort-slots migration: `dispatch-bank-rates` `5,35 2-15 * * *`, `dispatch-survey`
+`49 6,9 * * *`, and the seven jobs from the first scheduler migration. The GitHub fallback runs at
+:17 and :47 over the same hours. The dispatcher and runner use Denver for the built-in pilots and
+the active adapter config's time zone for other banks.
 
 Review age (`pnpm ingest:overdue`) prints one of:
 

@@ -97,7 +97,7 @@ describe('dispatch cron check', () => {
       row['jobname'] === 'dispatch-bank-rates' ? { ...row, schedule: '5,35 4-12 * * *' } : row,
     );
     expect(scheduleDriftLines(rows)).toEqual([
-      'schedule_drift dispatch-bank-rates expected=5,35 3-16 * * * actual=5,35 4-12 * * *',
+      'schedule_drift dispatch-bank-rates expected=5,35 2-15 * * * actual=5,35 4-12 * * *',
     ]);
   });
 

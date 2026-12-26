@@ -1,88 +1,7 @@
-import type { ScrapeClient } from '../session';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readAlly } from './57803';
-import type { BankPorts } from './run';
 import { runBankPage } from './run';
-
-const HTML = `<section><h3>Savings</h3><p>Access your money at any time.</p><p>3.2% correct as of 11/12/26</p></section>`;
-const NIGHT = '2026-11-11T08:00:00.000Z';
-const DAY = '2026-11-11T15:00:00.000Z';
-
-interface RecordedJob {
-  status: string;
-  requestCount: number;
-  errors: readonly { code: string }[];
-}
-
-function client(kind: 'ok' | 'manual'): ScrapeClient {
-  return {
-    get: () =>
-      Promise.resolve(
-        kind === 'ok'
-          ? {
-              kind: 'ok',
-              url: 'https://www.ally.com/bank/view-rates/',
-              body: new TextEncoder().encode(HTML),
-              status: 200 as const,
-            }
-          : { kind: 'manual', reason: 'headers_overflow' as const },
-      ),
-    flushLoad() {
-      return undefined;
-    },
-    quote: (text) => text,
-  };
-}
-
-function ports(alreadyFetched = false): BankPorts & {
-  published: unknown;
-  queued: string | null;
-  manual: string | null;
-  jobs: RecordedJob[];
-} {
-  const state = {
-    published: null as unknown,
-    queued: null as string | null,
-    manual: null as string | null,
-    jobs: [] as RecordedJob[],
-  };
-  return {
-    ...state,
-    confirmation: () => Promise.resolve({ confirmed: false }),
-    previous: () => Promise.resolve([]),
-    confirmedIds: () => Promise.resolve([]),
-    saveSnapshot: () => Promise.resolve(9),
-    commit: (input) => {
-      state.published = input.publish;
-      state.queued = input.queue?.reason ?? null;
-      return Promise.resolve({
-        versionId: input.publish === null ? null : 3,
-        queueId: input.queue === null ? null : 4,
-      });
-    },
-    markManual: (reason) => {
-      state.manual = reason;
-      return Promise.resolve();
-    },
-    requestedSince: () => Promise.resolve(alreadyFetched),
-    finishJob: (job) => {
-      state.jobs.push(job);
-      return Promise.resolve();
-    },
-    get published() {
-      return state.published;
-    },
-    get queued() {
-      return state.queued;
-    },
-    get manual() {
-      return state.manual;
-    },
-    get jobs() {
-      return state.jobs;
-    },
-  };
-}
+import { ALLY_RUN, client, DAY, HTML, NIGHT, ports } from './run-test-support';
 
 describe('bank page run', () => {
   it('holds every row on the first connection and publishes nothing', async () => {
@@ -90,14 +9,7 @@ describe('bank page run', () => {
     const lines: string[] = [];
     await runBankPage({
       client: client('ok'),
-      request: {
-        sourceId: 'bank:fdic:57803',
-        url: 'https://www.ally.com/bank/view-rates/',
-        timeZone: 'America/Denver',
-        excluded: false,
-      },
-      institutionId: 'fdic:57803',
-      retrievedDay: '2026-11-16',
+      ...ALLY_RUN,
       read: readAlly,
       ports: bank,
       log: (line) => {
@@ -118,14 +30,7 @@ describe('bank page run', () => {
     const lines: string[] = [];
     await runBankPage({
       client: client('ok'),
-      request: {
-        sourceId: 'bank:fdic:57803',
-        url: 'https://www.ally.com/bank/view-rates/',
-        timeZone: 'America/Denver',
-        excluded: false,
-      },
-      institutionId: 'fdic:57803',
-      retrievedDay: '2026-11-16',
+      ...ALLY_RUN,
       read: readAlly,
       ports: bank,
       log: (line) => {
@@ -146,14 +51,7 @@ describe('bank page run', () => {
     const bank = ports();
     await runBankPage({
       client: client('manual'),
-      request: {
-        sourceId: 'bank:fdic:57803',
-        url: 'https://www.ally.com/bank/view-rates/',
-        timeZone: 'America/Denver',
-        excluded: false,
-      },
-      institutionId: 'fdic:57803',
-      retrievedDay: '2026-11-16',
+      ...ALLY_RUN,
       read: readAlly,
       ports: bank,
       log: () => undefined,
@@ -170,14 +68,7 @@ describe('bank page run', () => {
     const lines: string[] = [];
     await runBankPage({
       client: client('ok'),
-      request: {
-        sourceId: 'bank:fdic:57803',
-        url: 'https://www.ally.com/bank/view-rates/',
-        timeZone: 'America/Denver',
-        excluded: false,
-      },
-      institutionId: 'fdic:57803',
-      retrievedDay: '2026-11-16',
+      ...ALLY_RUN,
       read: () => {
         throw new Error('selector missing');
       },
@@ -189,7 +80,48 @@ describe('bank page run', () => {
     });
     expect(bank.manual).toBe('adapter');
     expect(bank.published).toBeNull();
+    expect(bank.queued).toBe('adapter');
     expect(lines[0]).toBe('source bank:fdic:57803 manual adapter');
+  });
+
+  it('keeps a missing offer for review while a readable offer is published', async () => {
+    const bank = ports();
+    const [offer] = readAlly(HTML).products;
+    if (offer === undefined) throw new Error('Ally fixture should have a savings offer');
+    const missing = { ...offer, id: 'fdic:57803:missing' };
+    bank.previous = () => Promise.resolve([offer, missing]);
+    bank.confirmation = () => Promise.resolve({ confirmed: true, verifiedAt: '2026-11-15' });
+    const commit = vi.spyOn(bank, 'commit');
+    const run = {
+      client: client('ok'),
+      ...ALLY_RUN,
+      ports: bank,
+      log: () => undefined,
+      now: () => NIGHT,
+    };
+    await runBankPage({ ...run, read: readAlly });
+    const published = commit.mock.lastCall?.[0];
+    expect(published).toMatchObject({
+      institutionId: run.institutionId,
+      heldIds: [missing.id],
+      queue: {
+        sourceId: run.request.sourceId,
+        domain: 'bank_products',
+        snapshotId: 9,
+        reason: `${missing.id}: missing_from_page`,
+      },
+    });
+    expect(published?.publish).toHaveLength(1);
+    expect(published?.publish?.[0]).toMatchObject({
+      id: offer.id,
+      validFrom: offer.validFrom,
+      provenance: { retrievedAt: NIGHT },
+    });
+
+    await runBankPage({ ...run, read: () => ({ products: [offer, missing], extra: [] }) });
+    const recovered = commit.mock.lastCall?.[0];
+    expect(recovered).toMatchObject({ heldIds: [], queue: null });
+    expect(recovered?.publish?.map((row) => row.id)).toEqual([offer.id, missing.id]);
   });
 
   it.each(['human', 'automated_check'] as const)(
@@ -200,14 +132,7 @@ describe('bank page run', () => {
       bank.previous = () => Promise.resolve(readAlly(HTML).products);
       await runBankPage({
         client: client('ok'),
-        request: {
-          sourceId: 'bank:fdic:57803',
-          url: 'https://www.ally.com/bank/view-rates/',
-          timeZone: 'America/Denver',
-          excluded: false,
-        },
-        institutionId: 'fdic:57803',
-        retrievedDay: '2026-11-16',
+        ...ALLY_RUN,
         read: readAlly,
         ports: bank,
         log: () => undefined,
@@ -241,14 +166,7 @@ describe('bank page run', () => {
         },
         quote: (text) => text,
       },
-      request: {
-        sourceId: 'bank:fdic:57803',
-        url: 'https://www.ally.com/bank/view-rates/',
-        timeZone: 'America/Denver',
-        excluded: false,
-      },
-      institutionId: 'fdic:57803',
-      retrievedDay: '2026-11-16',
+      ...ALLY_RUN,
       read: readAlly,
       ports: bank,
       log: (line) => {
@@ -284,14 +202,7 @@ describe('bank page run', () => {
         },
         quote: (text) => text,
       },
-      request: {
-        sourceId: 'bank:fdic:57803',
-        url: 'https://www.ally.com/bank/view-rates/',
-        timeZone: 'America/Denver',
-        excluded: false,
-      },
-      institutionId: 'fdic:57803',
-      retrievedDay: '2026-11-16',
+      ...ALLY_RUN,
       read: readAlly,
       ports: bank,
       log: (line) => {

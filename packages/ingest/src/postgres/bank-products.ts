@@ -267,19 +267,18 @@ async function publishRows(
   rows: readonly ProductRow[],
   heldIds: readonly string[],
 ): Promise<number> {
-  const asOf = rows
-    .map((row) => row.validFrom)
-    .sort()
-    .at(-1);
-  if (asOf === undefined) throw new Error('bank publish is empty');
+  const first = rows[0];
+  if (first === undefined) throw new Error('bank publish is empty');
   await lockDomain(sql, DOMAIN);
-  const versionId = await insertVersion(sql, asOf);
+  const versionId = await insertVersion(sql, first.validFrom);
   await copyKept(sql, versionId, institutionId, heldIds);
   for (const row of rows) await insertProduct(sql, versionId, row);
   await sql.query(
-    `update dataset_versions
-       set as_of = (select max(valid_from) from products where version_id = $1)
-     where id = $1`,
+    `update dataset_versions set as_of = (
+       select greatest(max(valid_from),
+         max(((provenance ->> 'retrievedAt')::timestamptz at time zone 'UTC')::date))
+       from products where version_id = $1
+     ) where id = $1`,
     [versionId],
   );
   await sql.query(`select publish_domain('${DOMAIN}', $1)`, [versionId]);

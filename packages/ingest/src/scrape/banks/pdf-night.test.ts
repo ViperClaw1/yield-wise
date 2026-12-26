@@ -197,7 +197,13 @@ describe('nightly Truth in Savings PDF (ADR-028)', () => {
     const first = await night({ at: NIGHT_1, fetch, store: store.ports });
     const second = await night({ at: NIGHT_2, fetch, store: store.ports });
     expect(penalties(first.published)).toEqual([90, 180]);
-    expect(second.published).toEqual(first.published);
+    expect(first.published?.map((row) => row.provenance.retrievedAt)).toEqual([NIGHT_1, NIGHT_1]);
+    expect(second.published).toEqual(
+      first.published?.map((row) => ({
+        ...row,
+        provenance: { ...row.provenance, retrievedAt: NIGHT_2 },
+      })),
+    );
     expect(seen.pdfBodies).toBe(1);
     expect(seen.pdfHeaders[1]?.['if-none-match']).toBe('"v1"');
     expect(store.raw.size).toBe(1);

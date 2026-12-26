@@ -129,10 +129,10 @@ describe('bank registry', () => {
 
 describe('bank source rows', () => {
   it('inserts a scrape source and does not touch an empty cohort', async () => {
-    const texts: string[] = [];
+    const queries: { text: string; values: readonly unknown[] }[] = [];
     const sql: Sql = {
-      query: (text) => {
-        texts.push(text);
+      query: (text, values = []) => {
+        queries.push({ text, values });
         return Promise.resolve({ rows: [] });
       },
     };
@@ -145,11 +145,11 @@ describe('bank source rows', () => {
     });
     if (entry === undefined) throw new Error('expected a pilot bank');
     await upsertBankSources(sql, [entry]);
-    expect(texts).toHaveLength(1);
-    expect(texts[0]).toContain("'scrape'");
-    expect(texts[0]).toContain('sources.excluded = false');
-    expect(texts[0]).toContain('issuer_document');
-    expect(texts[0]).toContain(scheduleLabel(scheduleById('bank-rates')?.cron ?? null));
-    expect(texts[0]).toContain('schedule = excluded.schedule');
+    expect(queries).toHaveLength(1);
+    expect(queries[0]?.text).toContain("'scrape'");
+    expect(queries[0]?.text).toContain('sources.excluded = false');
+    expect(queries[0]?.text).toContain('issuer_document');
+    expect(queries[0]?.values[4]).toBe(scheduleLabel(scheduleById('bank-rates')?.cron ?? null));
+    expect(queries[0]?.text).toContain('schedule = excluded.schedule');
   });
 });

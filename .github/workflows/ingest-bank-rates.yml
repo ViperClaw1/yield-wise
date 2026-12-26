@@ -1,5 +1,5 @@
-# Bank rates, one bank at a time. :17 and :47, hours 04–12 UTC, timeout 120 minutes (ADR-020).
-# Hours are the pilot banks' America/Denver window across DST (overnightUtcHours).
+# Bank rates fallback at :17 and :47, hours 02–15 UTC, timeout 120 minutes (ADR-020).
+# The slots cover the supported US bank zones across DST. The runner checks each bank's window.
 # Minute 0 is when GitHub drops and delays the most schedules.
 # A bank already requested in this overnight window is skipped inside the job.
 # amex-cd-page runs at the end of the same job, once per UTC week, inside the Denver window.
@@ -13,8 +13,8 @@ name: Ingest bank rates
 
 on:
   schedule:
-    - cron: '17 4-12 * * *'
-    - cron: '47 4-12 * * *'
+    - cron: '17 2-15 * * *'
+    - cron: '47 2-15 * * *'
   workflow_dispatch:
 
 permissions:

@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { asAdapterConfig, readConfig, type HtmlTableConfig } from './config';
+import { runBankPage } from './run';
+import { client, ports } from './run-test-support';
 
 const HTML = readFileSync(join(import.meta.dirname, 'everbank-cd.fixture.html'), 'utf8');
 
@@ -25,6 +27,72 @@ const EVERBANK: HtmlTableConfig = {
 };
 
 describe('EverBank CD page with an unstated penalty', () => {
+  it('holds first connection, publishes the approved fixture in the next window, and skips a repeat', async () => {
+    const bank = ports();
+    const commit = vi.spyOn(bank, 'commit');
+    const adapter = asAdapterConfig(EVERBANK);
+    const scrape = {
+      ...client('ok'),
+      get: () =>
+        Promise.resolve({
+          kind: 'ok' as const,
+          url: EVERBANK.url,
+          body: new TextEncoder().encode(HTML),
+          status: 200 as const,
+        }),
+    };
+    const run = {
+      client: scrape,
+      request: {
+        sourceId: 'bank:fdic:34775',
+        url: EVERBANK.url,
+        timeZone: EVERBANK.timeZone,
+        excluded: false,
+      },
+      institutionId: EVERBANK.institutionId,
+      read: (html: string) => readConfig(adapter, html),
+      ports: bank,
+      log: () => undefined,
+    };
+    await runBankPage({
+      ...run,
+      retrievedDay: '2026-12-22',
+      now: () => '2026-12-22T07:00:00.000Z',
+    });
+    expect(bank.published).toBeNull();
+    expect(bank.queued).toContain('first_connection');
+
+    bank.confirmation = () =>
+      Promise.resolve({ confirmed: true, verifiedAt: '2026-12-22', by: 'human' });
+    bank.confirmedIds = () =>
+      Promise.resolve(readConfig(adapter, HTML).products.map(({ id }) => id));
+    const nextWindow = {
+      ...run,
+      retrievedDay: '2026-12-23',
+      now: () => '2026-12-23T07:00:00.000Z',
+    };
+    await runBankPage(nextWindow);
+    const published = commit.mock.lastCall?.[0].publish;
+    expect(published).toHaveLength(13);
+    expect(published?.find(({ termMonths }) => termMonths === 13)).toMatchObject({
+      validFrom: '2026-12-11',
+      minOpening: 100000,
+      tiers: [{ apy: '0.043' }],
+      provenance: {
+        retrievedAt: '2026-12-23T07:00:00.000Z',
+        verification: { status: 'verified', verifiedAt: '2026-12-22', by: 'human' },
+      },
+    });
+
+    bank.requestedSince = () => Promise.resolve(true);
+    await runBankPage(nextWindow);
+    expect(bank.jobs.at(-1)).toMatchObject({
+      status: 'held',
+      requestCount: 0,
+      errors: [{ code: 'already_fetched' }],
+    });
+  });
+
   it('reads all 13 terms, including the renewal notes, as unstated', () => {
     const products = readConfig(asAdapterConfig(EVERBANK), HTML, null).products;
     expect(products.map((p) => p.termMonths)).toEqual([
@@ -50,5 +118,21 @@ describe('EverBank CD page with an unstated penalty', () => {
     // independent calc: 4.30% moves the point two places; $1,000 is 100000 cents
     expect(products[0]?.minOpening).toBe(100000);
     expect(products[0]?.validFrom).toBe('2026-12-11');
+  });
+
+  it('drops offers when the page date is not a calendar date', () => {
+    const html = HTML.replace('12/11/2026', '02/31/2026');
+    expect(html).not.toBe(HTML);
+    expect(readConfig(EVERBANK, html)).toMatchObject({ blocked: 'invalid_as_of', products: [] });
+  });
+
+  it('drops offers when the config captures a month name as a numeric month', () => {
+    const html = HTML.replace('12/11/2026', 'December 11, 2026');
+    const config = {
+      ...EVERBANK,
+      page: { ...EVERBANK.page, asOf: 'accurate as of\\s+([A-Za-z]+) (\\d{1,2}), (\\d{4})' },
+    };
+    expect(html).not.toBe(HTML);
+    expect(readConfig(config, html)).toMatchObject({ blocked: 'invalid_as_of', products: [] });
   });
 });

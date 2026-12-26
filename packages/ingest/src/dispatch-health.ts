@@ -1,8 +1,9 @@
+import { BANK_RATES_DISPATCH_CRON } from './bank-rate-slots';
 import type { Sql } from './decisions';
 
 /** Latest `dispatch-*` cron from the schedule migrations, in job-name order. */
 export const DISPATCH_CRON_JOBS: readonly { name: string; schedule: string }[] = [
-  { name: 'dispatch-bank-rates', schedule: '5,35 3-16 * * *' },
+  { name: 'dispatch-bank-rates', schedule: BANK_RATES_DISPATCH_CRON },
   { name: 'dispatch-daily-0700', schedule: '29 7 * * *' },
   { name: 'dispatch-daily-2330', schedule: '29 23 * * *' },
   { name: 'dispatch-daily-rules', schedule: '59 5 * * *' },

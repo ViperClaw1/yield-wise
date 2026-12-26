@@ -1,3 +1,4 @@
+import { BANK_RATES_CRON } from '../bank-rate-slots';
 import type { Sql } from '../decisions';
 import type { BankRegistryEntry } from '../scrape/registry';
 
@@ -14,7 +15,7 @@ export async function upsertBankSources(
   if (entries.length === 0) return;
   await sql.query(
     `insert into sources (id, name, url, kind, license, operational_kind, schedule)
-     select u.id, u.name, u.url, 'issuer_document', $4, 'scrape', '17 4-12 * * * and 47 4-12 * * *'
+     select u.id, u.name, u.url, 'issuer_document', $4, 'scrape', $5
      from unnest($1::text[], $2::text[], $3::text[]) as u(id, name, url)
      on conflict (id) do update
        set name = excluded.name, url = excluded.url, schedule = excluded.schedule
@@ -24,6 +25,7 @@ export async function upsertBankSources(
       entries.map((entry) => entry.name),
       entries.map((entry) => entry.url),
       LICENSE,
+      BANK_RATES_CRON.join(' and '),
     ],
   );
 }

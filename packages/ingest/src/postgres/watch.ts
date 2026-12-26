@@ -1,3 +1,4 @@
+import { BANK_RATES_CRON } from '../bank-rate-slots';
 import { enqueueReview, withTransaction, type Sql } from '../decisions';
 
 const OFFICIAL = {
@@ -39,7 +40,7 @@ const WATCH_SOURCES = [
     kind: 'issuer_document',
     license: 'issuer terms',
     operationalKind: 'scrape',
-    schedule: '17 4-12 * * * and 47 4-12 * * *',
+    schedule: BANK_RATES_CRON.join(' and '),
   },
 ] as const;
 

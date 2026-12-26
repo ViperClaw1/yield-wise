@@ -1,4 +1,4 @@
-import type { Product } from '@fa/contracts';
+import { IsoDateTime, type Product } from '@fa/contracts';
 import { decidePublish } from '../../pipeline';
 import { countGate } from '../../validate';
 import type { PageRequest, PageResult, ScrapeClient } from '../session';
@@ -93,6 +93,7 @@ async function publishPage(input: BankRun, startedAt: string): Promise<void> {
     await noteIdle(input, page, startedAt);
     return;
   }
+  const retrievedAt = IsoDateTime.parse(input.now());
   const pdf = await pdfOrHold(input, startedAt, page.body);
   if (pdf === null) return;
   let extracted: BankExtract;
@@ -100,10 +101,11 @@ async function publishPage(input: BankRun, startedAt: string): Promise<void> {
     extracted = input.read(textOf(page.body), pdf.text);
   } catch {
     await stopAdapter(input);
-    await heldJob(input, startedAt, {
-      code: 'adapter',
-      bytes: page.body.byteLength,
-      requestCount: 1,
+    await storeDecision(input, startedAt, {
+      body: page.body,
+      decision: { publish: null, reason: 'adapter' },
+      heldIds: [],
+      errorCode: 'adapter',
     });
     return;
   }
@@ -124,9 +126,22 @@ async function publishPage(input: BankRun, startedAt: string): Promise<void> {
   const extra = extracted.extra.map((row) =>
     confirmation.confirmed ? row : { key: row.key, reasons: ['first_connection'] },
   );
-  const suspicious = [...report.suspicious, ...extra];
+  const seenIds = new Set([
+    ...extracted.products.map((row) => row.id),
+    ...extra.map((row) => row.key),
+  ]);
+  const missing = previous
+    .filter((row) => !seenIds.has(row.id))
+    .map((row) => ({ key: row.id, reasons: ['missing_from_page'] }));
+  const suspicious = [...report.suspicious, ...extra, ...missing];
   const clean = confirmation.confirmed
-    ? report.clean.map((row) => verifiedBy(row, confirmation.verifiedAt, confirmation.by))
+    ? report.clean.map((row) =>
+        verifiedBy(
+          { ...row, provenance: { ...row.provenance, retrievedAt } },
+          confirmation.verifiedAt,
+          confirmation.by,
+        ),
+      )
     : report.clean;
   const blocked =
     extracted.blocked ?? report.blocked ?? countGate(extracted.products.length, previous.length);
@@ -140,6 +155,7 @@ async function publishPage(input: BankRun, startedAt: string): Promise<void> {
     body: page.body,
     decision,
     heldIds: suspicious.map((row) => row.key),
+    errorCode: blocked ?? (decision.publish === null ? 'review_required' : undefined),
   });
 }
 
@@ -172,6 +188,7 @@ async function storeDecision(
     body: Uint8Array;
     decision: { publish: readonly Product[] | null; reason: string | null };
     heldIds: readonly string[];
+    errorCode?: string | undefined;
   },
 ): Promise<void> {
   const { body, decision, heldIds } = stored;
@@ -200,7 +217,7 @@ async function storeDecision(
     startedAt,
     status,
     rowCount: decision.publish?.length ?? 0,
-    errors: [],
+    errors: stored.errorCode === undefined ? [] : [{ code: stored.errorCode }],
     bytes: body.byteLength,
     requestCount: 1,
   });

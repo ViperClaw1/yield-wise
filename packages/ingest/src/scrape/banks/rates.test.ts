@@ -123,6 +123,40 @@ describe('pilot bank pages', () => {
     expect(sallie(html)).toEqual([]);
   });
 
+  it('finds the APY and term by header after a column swap and ignores an ad', () => {
+    const html = SALLIE.replace(
+      '<th>Terms</th><th>APY</th>',
+      '<th>Interest Rate</th><th>Annual Percentage Yield</th><th>Terms</th>',
+    )
+      .replaceAll(
+        /<td>(\d+) months<\/td><td>([\d.]+)% APY<\/td>/g,
+        '<td>1.25%</td><td>$2% APY</td><td>$1 months</td>',
+      )
+      .replace('<table>', '<aside>Open an account and earn 9.00% APY</aside><table>');
+    expect(sallie(html).map((row) => [row.termMonths, row.apyPercent])).toEqual([
+      [6, '3.20'],
+      [12, '4.60'],
+      [13, '4.50'],
+    ]);
+  });
+
+  it('holds a table that exposes a nominal rate in place of APY', () => {
+    const html = SALLIE.replace('<th>APY</th>', '<th>Interest Rate</th>');
+    expect(readConfig(SALLIE_CONFIG, html)).toMatchObject({
+      blocked: 'rates_missing',
+      products: [],
+    });
+  });
+
+  it.each([
+    ['empty table', SALLIE.replaceAll(/<tr><td>.*?<\/tr>/g, ''), 'rates_missing'],
+    ['unknown term unit', SALLIE.replaceAll(' months</td>', ' seasons</td>'), 'rates_missing'],
+    ['missing minimum', SALLIE.replace('$2,500', 'undisclosed'), 'page_facts_missing'],
+    ['missing date', SALLIE.replace('11/16/2026', 'today'), 'invalid_as_of'],
+  ])('holds a response with %s', (_name, html, blocked) => {
+    expect(readConfig(SALLIE_CONFIG, html)).toMatchObject({ blocked, products: [] });
+  });
+
   it('labels Sallie Mae CDs personal only when the page says so', () => {
     const label = (html: string) => readConfig(SALLIE_CONFIG, html).products[0]?.eligibility;
     expect(label(SALLIE)).toMatchObject({ label: 'Personal accounts only' });

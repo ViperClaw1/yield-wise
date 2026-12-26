@@ -1,16 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { BANK_RATES_DISPATCH_CRON } from './bank-rate-slots';
 import { SCHEDULE, cronLines, scheduleById } from './schedule';
-import { amexAdapter } from './scrape/banks/27471';
-import { allyAdapter } from './scrape/banks/57803';
-import { SALLIE_CONFIG } from './scrape/banks/configs';
 import { overnightUtcHours } from './scrape/rules';
 
 const WORKFLOWS = join(process.cwd(), '.github/workflows');
 
 function workflowText(name: string): string {
-  return readFileSync(join(WORKFLOWS, name), 'utf8');
+  return readFileSync(join(WORKFLOWS, name), 'utf8').replaceAll('\r\n', '\n');
 }
 
 function count(text: string, needle: string): number {
@@ -74,8 +72,16 @@ describe('schedule workflows', () => {
     expect(text).not.toContain('console.log');
   });
 
-  it('derives bank-rates hours from the pilot banks windows across DST', () => {
-    const zones = [allyAdapter.timeZone, SALLIE_CONFIG.timeZone, amexAdapter.timeZone];
+  it('covers the supported US bank zones across DST', () => {
+    const zones = [
+      'America/New_York',
+      'America/Chicago',
+      'America/Denver',
+      'America/Los_Angeles',
+      'America/Phoenix',
+      'America/Anchorage',
+      'Pacific/Honolulu',
+    ];
     const hours = overnightUtcHours(zones, 2026);
     const range = `${String(hours[0])}-${String(hours.at(-1))}`;
     expect(hours.length).toBe((hours.at(-1) ?? 0) - (hours[0] ?? 0) + 1);
@@ -84,10 +90,11 @@ describe('schedule workflows', () => {
       `47 ${range} * * *`,
     ]);
     const sql = readFileSync(
-      join(process.cwd(), 'supabase/migrations/20261119120000_bank_rates_slots.sql'),
+      join(process.cwd(), 'supabase/migrations/20261224090000_bank_rates_cohort_slots.sql'),
       'utf8',
     );
-    expect(sql).toContain(`'5,35 ${range} * * *'`);
+    expect(BANK_RATES_DISPATCH_CRON).toBe(`5,35 ${range} * * *`);
+    expect(sql).toContain(`'${BANK_RATES_DISPATCH_CRON}'`);
   });
 
   it('runs eCFR parts one after another without skipping on a failure', () => {

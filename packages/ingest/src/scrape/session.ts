@@ -1,10 +1,7 @@
-import { isHeadersOverflow } from '../network';
-import { createPacer } from './pacing';
 import { ROBOTS_ACCEPT, ROBOTS_HOPS, RobotsFailed, robotsRules } from './robots';
 import {
   assertPublicPage,
   formatExcluded,
-  formatLoad,
   formatManual,
   isOvernight,
   optOutLate,
@@ -17,11 +14,16 @@ import {
   type PublicPage,
 } from './rules';
 
-export interface ScrapeDeps {
-  fetch: typeof fetch;
-  now(): string;
-  sleep(ms: number): Promise<void>;
-  log(line: string): void;
+import {
+  createScrapeTransport,
+  HeadersOverflow,
+  OutsideWindow,
+  type Fetched,
+  type ScrapeTransport,
+  type TransportDeps,
+} from './transport';
+
+export interface ScrapeDeps extends TransportDeps {
   onManual?(sourceId: string, reason: ManualReason): Promise<void>;
 }
 
@@ -65,17 +67,6 @@ export interface ScrapeClient {
   quote(text: string): string;
 }
 
-interface Fetched {
-  status: number;
-  headers: Headers;
-  body: Uint8Array;
-}
-
-interface Load {
-  requests: number;
-  bytes: number;
-}
-
 export interface Validators {
   etag: string | null;
   modified: string | null;
@@ -87,8 +78,7 @@ type RobotsState =
 interface Session {
   userAgent: string;
   deps: ScrapeDeps;
-  pause: (domain: string) => Promise<void>;
-  loads: Map<string, Load>;
+  transport: ScrapeTransport;
   robots: Map<string, Promise<RobotsState>>;
   validators: Map<string, Validators>;
 }
@@ -102,20 +92,18 @@ const REDIRECT = new Set([301, 302, 303, 307, 308]);
  * that changes address.
  */
 export function createScrapeSession(mailbox: string | undefined, deps: ScrapeDeps): ScrapeClient {
+  const userAgent = scrapeUserAgent(mailbox);
   const session: Session = {
-    userAgent: scrapeUserAgent(mailbox),
+    userAgent,
     deps,
-    pause: createPacer(deps),
-    loads: new Map(),
+    transport: createScrapeTransport(userAgent, deps),
     robots: new Map(),
     validators: new Map(),
   };
   return {
     get: (target) => readPage(session, target),
     flushLoad() {
-      for (const [domain, load] of session.loads) {
-        deps.log(formatLoad(domain, load.requests, load.bytes));
-      }
+      session.transport.flushLoad();
     },
     quote: (text) => shortQuote(text),
   };
@@ -137,8 +125,14 @@ async function readPage(session: Session, target: PageRequest): Promise<PageResu
     if (target.validators !== undefined && !session.validators.has(page.href)) {
       session.validators.set(page.href, target.validators);
     }
-    return await follow(session, { sourceId: target.sourceId, headers, accept }, page, 0);
+    return await follow(
+      session,
+      { sourceId: target.sourceId, timeZone: target.timeZone, headers, accept },
+      page,
+      0,
+    );
   } catch (error) {
+    if (error instanceof OutsideWindow) return { kind: 'outside_window' };
     if (error instanceof HeadersOverflow) return stop(session, target.sourceId, 'headers_overflow');
     throw error;
   }
@@ -159,70 +153,38 @@ async function stop(session: Session, sourceId: string, reason: ManualReason): P
   return { kind: 'manual', reason };
 }
 
-interface Outbound {
-  domain: string;
-  url: string;
-  extra: Record<string, string>;
-  accept: string;
-  headers: Record<string, string>;
-}
-
 interface PageRead {
   sourceId: string;
+  timeZone: string;
   headers: Record<string, string>;
   accept: string;
-}
-
-async function send(session: Session, input: Outbound): Promise<Fetched> {
-  await session.pause(input.domain);
-  let response: Response;
-  try {
-    response = await session.deps.fetch(input.url, {
-      method: 'GET',
-      redirect: 'manual',
-      cache: 'no-store',
-      headers: {
-        ...input.headers,
-        ...input.extra,
-        accept: input.accept,
-        'user-agent': session.userAgent,
-      },
-      signal: AbortSignal.timeout(30_000),
-    });
-  } catch (error) {
-    if (isHeadersOverflow(error)) throw new HeadersOverflow();
-    throw error;
-  }
-  const body = new Uint8Array(await response.arrayBuffer());
-  const tally = session.loads.get(input.domain) ?? { requests: 0, bytes: 0 };
-  session.loads.set(input.domain, {
-    requests: tally.requests + 1,
-    bytes: tally.bytes + body.byteLength,
-  });
-  return { status: response.status, headers: response.headers, body };
-}
-
-class HeadersOverflow extends Error {
-  constructor() {
-    super('UND_ERR_HEADERS_OVERFLOW');
-  }
 }
 
 /** One robots.txt read per host, shared by banks in flight at once; a failed read is retried. */
-function robotsFor(session: Session, sourceId: string, page: PublicPage): Promise<RobotsState> {
+async function robotsFor(session: Session, read: PageRead, page: PublicPage): Promise<RobotsState> {
   const cached = session.robots.get(page.originHost);
-  if (cached !== undefined) return cached;
-  const loading = loadRobots(session, sourceId, page).catch((error: unknown) => {
-    throw error instanceof HeadersOverflow ? error : new RobotsFailed(error);
+  if (cached !== undefined) {
+    try {
+      return await cached;
+    } catch (error) {
+      if (!(error instanceof OutsideWindow) || !isOvernight(session.deps.now(), read.timeZone)) {
+        throw error;
+      }
+      return robotsFor(session, read, page);
+    }
+  }
+  const loading = loadRobots(session, read, page).catch((error: unknown) => {
+    session.robots.delete(page.originHost);
+    if (error instanceof HeadersOverflow || error instanceof OutsideWindow) throw error;
+    throw new RobotsFailed(error);
   });
   session.robots.set(page.originHost, loading);
-  loading.catch(() => session.robots.delete(page.originHost));
   return loading;
 }
 
 async function loadRobots(
   session: Session,
-  sourceId: string,
+  read: PageRead,
   page: PublicPage,
 ): Promise<RobotsState> {
   const robotsUrl = `https://${page.originHost}/robots.txt`;
@@ -232,16 +194,17 @@ async function loadRobots(
   });
   let at = assertPublicPage(robotsUrl);
   for (let hops = 0; hops <= ROBOTS_HOPS; hops += 1) {
-    const fetched = await send(session, {
+    const fetched = await session.transport.send({
       domain: at.domain,
       url: at.href,
+      timeZone: read.timeZone,
       extra: {},
       accept: ROBOTS_ACCEPT,
       headers: {},
     });
     const reason = responseBlock(fetched.status, fetched.headers, fetched.body);
     if (reason !== null) {
-      return { kind: 'manual', result: await stop(session, sourceId, reason) };
+      return { kind: 'manual', result: await stop(session, read.sourceId, reason) };
     }
     if (fetched.status === 200 || fetched.status === 400) {
       return rules(new TextDecoder().decode(fetched.body));
@@ -254,7 +217,7 @@ async function loadRobots(
     try {
       at = assertPublicPage(new URL(location, at.href).href);
     } catch {
-      return { kind: 'manual', result: await stop(session, sourceId, 'blocked') };
+      return { kind: 'manual', result: await stop(session, read.sourceId, 'blocked') };
     }
   }
   return rules(''); // RFC 9309 §2.3.1.2: past five redirects robots.txt counts as unavailable
@@ -316,12 +279,13 @@ async function follow(
   hops: number,
 ): Promise<PageResult> {
   if (hops === 5) return stop(session, read.sourceId, 'blocked');
-  const gate = await robotsFor(session, read.sourceId, page);
+  const gate = await robotsFor(session, read, page);
   if (gate.kind === 'manual') return gate.result;
   if (!gate.allows(page.href)) return stop(session, read.sourceId, 'robots');
-  const fetched = await send(session, {
+  const fetched = await session.transport.send({
     domain: page.domain,
     url: page.href,
+    timeZone: read.timeZone,
     extra: conditional(session, page.href),
     accept: read.accept,
     headers: read.headers,
@@ -329,10 +293,11 @@ async function follow(
   if (!REDIRECT.has(fetched.status)) return interpret(session, read.sourceId, page.href, fetched);
   const location = fetched.headers.get('location');
   if (location === null || location === '') return stop(session, read.sourceId, 'blocked');
+  let next: PublicPage;
   try {
-    const next = assertPublicPage(new URL(location, page.href).href);
-    return await follow(session, read, next, hops + 1);
+    next = assertPublicPage(new URL(location, page.href).href);
   } catch {
     return stop(session, read.sourceId, 'blocked');
   }
+  return follow(session, read, next, hops + 1);
 }
